@@ -1,0 +1,17 @@
+<%#
+  HU-10 · La pregunta antes de marcar "Salió" o deshacerlo, cuando no hay JavaScript (RNF-11: la
+  pregunta va dentro de la página, nunca en una ventana del navegador). Con JavaScript, la misma
+  pregunta sale en la pantalla donde se tocó el botón (partes/dialogo.ejs).
+  Recibe: confirmar = { texto, accion, si, no, volver }. CL-05: todo escapado.
+-%>
+<% const c = locals.confirmar; -%>
+<%- include('partes/arriba', { titulo: 'Confirmar', pagina: 'entrevistas', estilos: ['confirmar'] }) %>
+    <section class="confirmar" aria-labelledby="titulo-confirmar">
+      <h1 id="titulo-confirmar" class="confirmar__pregunta"><%= c.texto %></h1>
+      <form class="acciones" method="post" action="<%= c.accion %>">
+        <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+        <button type="submit" class="boton"><%= c.si %></button>
+        <a class="boton boton--secundario" href="<%= c.volver %>"><%= c.no %></a>
+      </form>
+    </section>
+<%- include('partes/abajo') %>

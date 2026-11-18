@@ -153,3 +153,20 @@ test('HU-09.5 · al volver con errores (sin JavaScript), todo lo escrito sigue a
   assert.equal(v.contador, '4/500');
   assert.equal(new Set(v.tipos.map((t) => t.id)).size, 7, 'cada botón con su id');
 });
+
+test('HU-06.7 · el pedido de rojo sale en el formulario solo si es para quien lo tiene abierto', () => {
+  const pedido = { id: 7, para_mi: true, por: 'ANA PRUEBA', vence_en: '2026-11-12T15:03:00Z' };
+  const mio = armarFormulario(pendiente({ pedido }));
+  assert.deepEqual(mio.pedido, {
+    id: 7, responder: '/pedidos/7/responder', volver: '1001',
+    texto: 'ANA PRUEBA quiere pasar a PACIENTE 3 PRUEBA a «No entrevistar». Si no respondes a las 10:03, pasa sola.',
+  });
+  assert.equal(armarFormulario(pendiente({ pedido: { ...pedido, para_mi: false } })).pedido, null, 'el de otra persona, no');
+  assert.equal(armarFormulario(pendiente({ pedido: { ...pedido, id: 'x' } })).pedido, null);
+  assert.equal(armarFormulario(pendiente()).pedido, null);
+  // HU-10.1 · "Salió" también aquí, con su pregunta.
+  assert.deepEqual(mio.salio, {
+    href: '/entrevistas/1001/salio', accion: '/entrevistas/1001/salio',
+    pregunta: '¿Marcar que PACIENTE 3 PRUEBA salió sin entrevista?', si: 'Sí, salió', no: 'Cancelar',
+  });
+});

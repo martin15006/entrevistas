@@ -1,0 +1,13 @@
+<%#
+  La pregunta dentro de la página (RNF-11), compartida por Entrevistas, el formulario y Revisión.
+  public/js/dialogo.js le pone el texto y los botones cada vez. Debajo, el aviso que deja una
+  acción que no se pudo hacer. Con textContent, nunca HTML (CL-05).
+-%>
+<dialog id="dialogo" class="dialogo" aria-labelledby="dialogo-texto">
+  <p id="dialogo-texto" class="dialogo__texto"></p>
+  <div class="acciones">
+    <button id="dialogo-si" type="button" class="boton"></button>
+    <button id="dialogo-no" type="button" class="boton boton--secundario"></button>
+  </div>
+</dialog>
+<p id="aviso-accion" class="aviso aviso--error aviso--flotante" role="alert" hidden></p>

@@ -31,10 +31,33 @@
           </div>
         </div>
       <% } else { %>
+        <%# HU-06.7 · Otra persona pidió pasar a este paciente a "No entrevistar". Sin JavaScript se responde
+            aquí. Con JavaScript la pregunta sale en el diálogo de la página (public/js/entrevista.js), y este
+            bloque solo se muestra si el navegador no tiene diálogo o si se cerró sin responder: por eso está
+            siempre, escondido cuando no hay pedido (PYA tanda 10). %>
+        <div id="pedido-rojo" class="aviso entrevista__pedido" role="alert"<% if (v.pedido) { %> data-pedido="<%= v.pedido.id %>"<% } else { %> hidden<% } %>>
+          <p data-pedido-texto><%= v.pedido ? v.pedido.texto : '' %></p>
+          <div class="acciones">
+            <form method="post" action="<%= v.pedido ? v.pedido.responder : '' %>">
+              <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+              <input type="hidden" name="confirmar" value="si">
+              <input type="hidden" name="volver" value="<%= v.id %>">
+              <button type="submit" class="boton boton--rojo"><%= v.mensajes.pedidoConfirmar %></button>
+            </form>
+            <form method="post" action="<%= v.pedido ? v.pedido.responder : '' %>">
+              <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+              <input type="hidden" name="confirmar" value="no">
+              <input type="hidden" name="volver" value="<%= v.id %>">
+              <button type="submit" class="boton boton--secundario"><%= v.mensajes.pedidoCancelar %></button>
+            </form>
+          </div>
+        </div>
         <form id="entrevista" class="formulario entrevista__formulario" method="post" action="<%= v.accion %>" novalidate
               data-id="<%= v.id %>"
               data-igual="<%= v.igual ? '1' : '' %>"
-              data-mensaje-conexion="<%= v.mensajes.conexion %>">
+              data-mensaje-conexion="<%= v.mensajes.conexion %>"
+              data-mensaje-confirmar="<%= v.mensajes.pedidoConfirmar %>"
+              data-mensaje-cancelar="<%= v.mensajes.pedidoCancelar %>">
           <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
 
           <p id="aviso-entrevista" class="aviso aviso--error" role="alert"<% if (!v.aviso) { %> hidden<% } %>><%= v.aviso || '' %></p>
@@ -128,17 +151,22 @@
             <%# CB-24 · Mientras guarda, el botón se desactiva. %>
             <button id="guardar" type="submit" class="boton">Guardar entrevista</button>
             <a id="volver" class="boton boton--secundario" href="/entrevistas">Volver</a>
+            <%# HU-10.1 · "Salió" también desde aquí, con la pregunta antes. %>
+            <a id="salio" class="boton boton--secundario" href="<%= v.salio.href %>" data-confirmar
+               data-accion="<%= v.salio.accion %>" data-pregunta="<%= v.salio.pregunta %>" data-si="<%= v.salio.si %>"
+               data-no="<%= v.salio.no %>" data-conexion="<%= v.mensajes.conexion %>">Salió</a>
           </div>
         </form>
 
         <%# HU-09.8 · RNF-11 · La pregunta va dentro de la página, no en una ventana del navegador. %>
-        <dialog id="salir-sin-guardar" class="entrevista__dialogo" aria-labelledby="texto-salir">
-          <p id="texto-salir"><%= v.mensajes.cambios %></p>
+        <dialog id="salir-sin-guardar" class="dialogo" aria-labelledby="texto-salir">
+          <p id="texto-salir" class="dialogo__texto"><%= v.mensajes.cambios %></p>
           <div class="acciones">
             <button id="seguir-editando" type="button" class="boton">Seguir editando</button>
             <a id="salir" class="boton boton--secundario" href="/entrevistas">Salir sin guardar</a>
           </div>
         </dialog>
+        <%- include('partes/dialogo') %>
       <% } %>
     </section>
-<%- include('partes/abajo', { scripts: v.caso === 'formulario' ? ['/js/entrevista.js'] : [] }) %>
+<%- include('partes/abajo', { scripts: v.caso === 'formulario' ? ['/js/dialogo.js', '/js/entrevista.js'] : [] }) %>

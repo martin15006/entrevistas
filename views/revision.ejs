@@ -1,13 +1,16 @@
 <%#
   HU-05 y HU-06 · La revisión de un censo. Recibe: revision (lo que arma lib/revision.js),
-  aviso (un mensaje cuando no hay JavaScript) y mensajes (los textos que usa el JavaScript).
+  aviso (un mensaje cuando no hay JavaScript), pregunta (HU-06.6 sin JavaScript) y mensajes (los
+  textos que usa el JavaScript).
   CL-05: los datos siempre escapados y los textos para el JavaScript en atributos data-*.
 -%>
 <% const r = locals.revision; -%>
 <%- include('partes/arriba', { titulo: 'Revisión', pagina: 'revision', estilos: ['revision'] }) %>
     <section id="revision" class="revision" aria-labelledby="titulo-revision"
              data-mensaje-listo="<%= locals.mensajes.listo %>"
-             data-mensaje-conexion="<%= locals.mensajes.conexion %>">
+             data-mensaje-conexion="<%= locals.mensajes.conexion %>"
+             data-mensaje-pedir-si="<%= locals.mensajes.pedirSi %>"
+             data-mensaje-cancelar="<%= locals.mensajes.cancelar %>">
       <h1 id="titulo-revision"><%= r.censo ? `Revisión del censo del ${r.censo.fechaTexto}` : 'Revisión' %></h1>
 
       <% if (r.dias.length > 0) { %>
@@ -31,4 +34,5 @@
     <%# Avisos que deja el JavaScript al decidir: abajo de la pantalla, para verlos sin subir. %>
     <p id="estado-revision" class="aviso aviso--exito aviso--flotante" role="status" hidden></p>
     <p id="aviso-revision" class="aviso aviso--error aviso--flotante" role="alert" hidden></p>
-<%- include('partes/abajo', { scripts: ['/js/revision.js'] }) %>
+    <%- include('partes/dialogo') %>
+<%- include('partes/abajo', { scripts: ['/js/dialogo.js', '/js/revision.js'] }) %>

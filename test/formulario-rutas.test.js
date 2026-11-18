@@ -95,7 +95,7 @@ test('HU-09.1 · HU-09.2 · HU-09.3 · arriba los datos fijos del paciente, y lo
     assert.ok(texto.includes('<button id="guardar" type="submit" class="boton">Guardar entrevista</button>'));
     assert.ok(texto.includes('<a id="volver" class="boton boton--secundario" href="/entrevistas">Volver</a>'));
     // HU-09.8 · RNF-11 · La pregunta de salir sin guardar está en la página, con sus dos botones.
-    assert.ok(texto.includes('<p id="texto-salir">Tienes cambios sin guardar. ¿Salir sin guardar?</p>'));
+    assert.ok(texto.includes('<p id="texto-salir" class="dialogo__texto">Tienes cambios sin guardar. ¿Salir sin guardar?</p>'));
     assert.ok(texto.includes('>Seguir editando</button>') && texto.includes('>Salir sin guardar</a>'));
   });
 });

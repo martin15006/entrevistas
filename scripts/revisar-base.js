@@ -14,7 +14,7 @@ const URL_SUPABASE = (process.env.SUPABASE_URL ?? '').trim();
 const PUBLICABLE = (process.env.SUPABASE_PUBLISHABLE_KEY ?? '').trim();
 const SECRETA = (process.env.SUPABASE_SECRET_KEY ?? '').trim();
 const SIN_SESION = { auth: { autoRefreshToken: false, persistSession: false } };
-const TABLAS = ['perfiles', 'censos', 'estancias', 'candidatos', 'entrevistas'];
+const TABLAS = ['perfiles', 'censos', 'estancias', 'candidatos', 'entrevistas', 'historial', 'pedidos_rojo'];
 const NADIE = '00000000-0000-0000-0000-000000000000';
 
 let problemas = 0;
@@ -69,18 +69,25 @@ async function principal() {
   if (errorCensoVisitante) bien(`guardar_censo: el visitante no la puede usar (${errorCensoVisitante.code ?? errorCensoVisitante.status})`);
   else mal('guardar_censo: ¡un visitante sin sesión la pudo usar!');
 
-  console.log('\n5. Revisión, verde o rojo, entrevistas y el formulario: solo cuentas activas');
-  // Un día lejano y un candidato o una entrevista que no existen: aunque algo fallara, no se
-  // decidiría ni se guardaría nada de verdad.
+  console.log('\n5. Revisión, verde o rojo, entrevistas, el formulario, Salió y el pedido de rojo: solo cuentas activas');
+  // Un día lejano y un candidato, una entrevista o un pedido que no existen: aunque algo fallara,
+  // no se decidiría ni se guardaría nada de verdad.
   const llamadas = [
     ['revision_del_censo', { p_fecha: '2099-12-31' }],
-    ['decidir_candidato', { p_candidato: 0, p_decision: 'entrevistar', p_desde: null }],
+    ['decidir_candidato', { p_candidato: 0, p_decision: 'entrevistar', p_desde: null, p_pedir: false }],
     ['entrevistas_del_dia', { p_fecha: '2099-12-31' }],
     ['ver_entrevista', { p_id: 0 }], // database/10 (HU-09)
     ['abrir_entrevista', { p_id: 0, p_igual: false }],
     ['soltar_entrevista', { p_id: 0, p_desde: '2000-01-01T00:00:00Z' }],
     ['soltar_mis_entrevistas', {}],
     ['guardar_entrevista', { p_id: 0, p_datos: {} }],
+    ['marcar_salio', { p_id: 0 }], // database/11 (HU-10, enmienda 6)
+    ['deshacer_salio', { p_id: 0 }],
+    ['estado_de_entrevista', { p_id: 0 }],
+    ['resolver_pedidos_vencidos', {}],
+    ['responder_pedido_rojo', { p_pedido: 0, p_confirmar: false }],
+    ['retirar_pedido_rojo', { p_pedido: 0 }],
+    ['pedido_rojo', { p_pedido: 0 }],
   ];
   for (const [funcion, argumentos] of llamadas) {
     const { error: deServidor } = await servidor.rpc(funcion, argumentos);
@@ -91,6 +98,17 @@ async function principal() {
     if (deVisitante) bien(`${funcion}: el visitante no la puede usar (${deVisitante.code ?? deVisitante.status})`);
     else mal(`${funcion}: ¡un visitante sin sesión la pudo usar!`);
   }
+
+  console.log('\n6. Lo de database/12: las columnas nuevas, y el historial que ni la llave del servidor cambia');
+  for (const [tabla, columna] of [['entrevistas', 'en_curso_previo_por'], ['entrevistas', 'en_curso_previo_desde'], ['pedidos_rojo', 'motivo']]) {
+    const { error } = await servidor.from(tabla).select(columna, { head: true });
+    if (error) mal(`${tabla}.${columna}: no la encontré (${error.code ?? error.status}). ¿Se pegó database/12-proteger-el-pedido-de-rojo.sql?`);
+    else bien(`${tabla}.${columna} existe`);
+  }
+  // Ningún historial tiene el id -1: aunque algo fallara, no se cambiaría nada.
+  const { error: cambiarHistorial } = await servidor.from('historial').update({ por: null }).eq('id', -1);
+  if (cambiarHistorial?.code === '42501') bien('historial: la llave del servidor no lo puede cambiar');
+  else mal(`historial: la llave del servidor lo pudo cambiar (${cambiarHistorial?.code ?? 'sin error'}). ¿Se pegó database/12?`);
 
   console.log(problemas === 0 ? '\nTodo bien ✅' : `\n${problemas} cosa(s) por arreglar ❌`);
   process.exitCode = problemas === 0 ? 0 : 1;

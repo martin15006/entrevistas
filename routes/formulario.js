@@ -8,6 +8,9 @@
 //                                 con igual=1 después de "Abrir igual"). Devuelve la hora de la apertura.
 // POST /entrevistas/:id/soltar    RN-13 · lo suelta al salir del formulario (con esa hora: desde)
 // GET  /token                     CB-02 · el token anti-falsificación nuevo, después de volver a entrar
+// GET  /entrevistas/:id/estado    HU-06.7 · lo que pregunta el formulario cada 10 segundos (el pedido de rojo)
+// GET|POST /entrevistas/:id/salio      HU-10.1 · la pregunta (sin JavaScript) y marcar Salió
+// GET|POST /entrevistas/:id/deshacer   HU-10.2 · la pregunta (sin JavaScript) y deshacer (hasta 3 días)
 // Guardar es un formulario de verdad: sin JavaScript funciona recargando la página; con JavaScript
 // guarda con fetch y, si algo falla, todo lo escrito sigue en la pantalla (CB-01, CB-02).
 // La base decide quién gana si dos personas guardan a la vez (CB-17).
@@ -16,6 +19,7 @@ const express = require('express');
 const { hoyBogota, esInstante } = require('../lib/fechas');
 const { validarEntrevista } = require('../lib/reglas');
 const { armarFormulario } = require('../lib/formulario');
+const { horaDe } = require('../lib/revision');
 const { MENSAJES } = require('../lib/mensajes');
 const { quiereJson, responderError } = require('../middleware/seguridad');
 
@@ -117,6 +121,91 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     const entrevista = await req.datos.verEntrevista(id);
     if (!entrevista) return responderError(req, res, 409, error);
     return mostrar(req, res, { ...entrevista, estado: 'pendiente' }, { igual: true, enviados: req.body, aviso: error }, 409);
+  });
+
+  // HU-06.7 · Lo que pregunta el formulario cada 10 segundos: si sigue Pendiente, si hay un pedido de
+  // rojo para quien la está haciendo y, si ya no existe porque pasó a rojo, adónde ir.
+  rutas.get('/entrevistas/:id/estado', async (req, res, next) => {
+    const id = idDe(req);
+    if (id === null) return next();
+    const { estado = null, pedido = null, rojo = null } = (await req.datos.estadoDeEntrevista(id)) ?? {};
+    const respuesta = { estado, pedido: null, ir: null };
+    if (pedido && pedido.para_mi === true && ID.test(String(pedido.id))) {
+      respuesta.pedido = {
+        id: pedido.id,
+        texto: MENSAJES.pedidoParaTi(pedido.por, pedido.paciente, horaDe(pedido.vence_en)),
+        responder: `/pedidos/${pedido.id}/responder`,
+      };
+    }
+    if (estado === null && rojo && ID.test(String(rojo.id))) respuesta.ir = `/entrevistas?rojo=${rojo.id}`;
+    res.set('Cache-Control', 'no-store');
+    return res.json(respuesta);
+  });
+
+  // --- HU-10 · Salió y Deshacer. Sin JavaScript, el GET muestra la pregunta (RNF-11, dentro de la
+  // página) y el POST hace el cambio; con JavaScript la pregunta sale en la misma pantalla. ---
+
+  /** La página que pregunta antes de marcar Salió o deshacerlo (cuando no hay JavaScript). */
+  function preguntar(res, req, { texto, accion, si, volver }) {
+    res.render('confirmar', { titulo: 'Confirmar', pagina: 'entrevistas', cuenta: req.cuenta, confirmar: { texto, accion, si, no: MENSAJES.cancelar, volver } });
+  }
+
+  rutas.get('/entrevistas/:id/salio', async (req, res, next) => {
+    const id = idDe(req);
+    if (id === null) return next();
+    const entrevista = await req.datos.verEntrevista(id);
+    if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
+    if (entrevista.estado !== 'pendiente') return responderError(req, res, 409, MENSAJES.noPendiente);
+    // Martín, 2026-11-17 · Mientras otra persona la está haciendo, solo ella marca "Salió" (la base lo revisa otra vez).
+    if (entrevista.en_curso_por) return responderError(req, res, 409, MENSAJES.soloQuienLaHace(entrevista.en_curso_por));
+    return preguntar(res, req, {
+      texto: MENSAJES.salioPregunta(entrevista.nombre), accion: `/entrevistas/${id}/salio`, si: MENSAJES.salioSi, volver: '/entrevistas',
+    });
+  });
+
+  rutas.post('/entrevistas/:id/salio', async (req, res, next) => {
+    const id = idDe(req);
+    if (id === null) return next();
+    const respuesta = await req.datos.marcarSalio(id);
+    const resultado = respuesta?.resultado;
+    if (resultado === 'ok') {
+      const ir = `/entrevistas?salio=${id}`;
+      return quiereJson(req) ? res.json({ ok: true, ir }) : res.redirect(303, ir);
+    }
+    let error;
+    if (resultado === 'ya_entrevistado') error = MENSAJES.guardadaPorOtro(respuesta.por);
+    else if (resultado === 'ya_salio') error = MENSAJES.yaSalio(respuesta.por);
+    else if (resultado === 'no_existe') error = MENSAJES.entrevistaBorrada;
+    else if (resultado === 'en_curso') error = MENSAJES.soloQuienLaHace(respuesta.por); // Martín, 2026-11-17
+    else throw new Error('marcar_salio respondió algo inesperado');
+    return responderError(req, res, 409, error);
+  });
+
+  rutas.get('/entrevistas/:id/deshacer', async (req, res, next) => {
+    const id = idDe(req);
+    if (id === null) return next();
+    const entrevista = await req.datos.verEntrevista(id);
+    if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
+    if (entrevista.estado !== 'salio') return responderError(req, res, 409, MENSAJES.yaNoSalio);
+    if (entrevista.puede_deshacer !== true) return responderError(req, res, 409, MENSAJES.noSePuedeDeshacer);
+    return preguntar(res, req, {
+      texto: MENSAJES.deshacerPregunta(entrevista.nombre), accion: `/entrevistas/${id}/deshacer`, si: MENSAJES.deshacerSi,
+      volver: '/entrevistas?pestana=salieron',
+    });
+  });
+
+  rutas.post('/entrevistas/:id/deshacer', async (req, res, next) => {
+    const id = idDe(req);
+    if (id === null) return next();
+    const { resultado } = (await req.datos.deshacerSalio(id)) ?? {};
+    if (resultado === 'ok') {
+      const ir = `/entrevistas?deshecho=${id}`;
+      return quiereJson(req) ? res.json({ ok: true, ir }) : res.redirect(303, ir);
+    }
+    if (resultado === 'vencido') return responderError(req, res, 409, MENSAJES.noSePuedeDeshacer);
+    if (resultado === 'no_salio') return responderError(req, res, 409, MENSAJES.yaNoSalio);
+    if (resultado === 'no_existe') return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
+    throw new Error('deshacer_salio respondió algo inesperado');
   });
 
   return rutas;

@@ -118,3 +118,35 @@
   color: var(--acento);
   font-weight: 600;
 }
+
+/* HU-06.6 · "En curso · [nombre]": otra persona está haciendo su entrevista. */
+.candidato .candidato__en-curso {
+  justify-self: start;
+  margin-top: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-left: 4px solid var(--acento);
+  border-radius: var(--radio);
+  background: var(--fondo);
+  font-weight: 600;
+}
+
+/* HU-06.7 · El pedido de rojo que espera respuesta, con "Retirar pedido" si es mío. */
+.candidato__pedido {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--peligro);
+  border-radius: 0 var(--radio) var(--radio) 0;
+  background: var(--fondo);
+}
+
+.candidato .candidato__pedido p {
+  margin: 0;
+}
+
+/* HU-06.6 sin JavaScript · La pregunta de "Pedir el rojo". */
+.revision__pregunta p {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+}

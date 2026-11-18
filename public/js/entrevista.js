@@ -40,7 +40,8 @@
 
   const ruta = (accion) => `/entrevistas/${encodeURIComponent(id)}/${accion}`;
   const cabeceras = (extra = {}) => ({ 'X-CSRF-Token': csrf, ...extra });
-  const mismoSitio = (direccion) => typeof direccion === 'string' && /^\/(?![/\\])/.test(direccion);
+  // De public/js/dialogo.js (se carga antes): sin él, a ningún lado que no sea Entrevistas.
+  const mismoSitio = (direccion) => window.mismoSitio?.(direccion) === true;
 
   // --- RN-13 · "En curso" ---
   (async () => {
@@ -106,6 +107,7 @@
   document.addEventListener('click', (evento) => {
     const enlace = evento.target instanceof Element ? evento.target.closest('a[href]') : null;
     if (!enlace || !sucio || enlace === salir || enlace.target === '_blank' || dialogo?.contains(enlace)) return;
+    if (enlace.hasAttribute('data-confirmar')) return; // "Salió" ya pregunta lo suyo (public/js/dialogo.js)
     if (evento.defaultPrevented || evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
     destino = enlace.getAttribute('href');
     formularioPendiente = null;
@@ -135,6 +137,122 @@
     }
     if (mismoSitio(destino)) salir.setAttribute('href', destino);
   });
+
+  // Enmienda 6 · RNF-11 (su única excepción) · Con cambios sin guardar, el gesto "atrás" del celular o
+  // cerrar la pestaña muestran la pregunta propia del navegador (su texto lo pone el navegador).
+  window.addEventListener('beforeunload', (evento) => {
+    if (!sucio || guardada) return;
+    evento.preventDefault();
+    evento.returnValue = ''; // los navegadores viejos lo necesitan
+  });
+  // Al marcar "Salió" (public/js/dialogo.js), lo escrito ya no se guarda: no se vuelve a preguntar.
+  document.addEventListener('entrevistas:saliendo', () => { sucio = false; });
+
+  // --- HU-06.7 · El pedido de rojo de otra persona: cada 10 segundos se pregunta si hay uno ---
+  // La pregunta sale en el diálogo de la página. Si el navegador no tiene diálogo, o la persona lo
+  // cierra con Esc o "atrás" (eso no es responder), queda escrita arriba del formulario (#pedido-rojo)
+  // con los mismos dos botones, hasta que responda o pasen los 3 minutos (PYA tanda 10).
+  const CADA = 10000;
+  const bloque = document.getElementById('pedido-rojo');
+  const textoDelBloque = bloque?.querySelector('[data-pedido-texto]');
+  if (bloque && document.getElementById('dialogo')?.showModal) bloque.hidden = true; // primero, el diálogo
+  let pedidoActual = null; // el pedido que se está preguntando: { id, texto, responder }
+  let pregunta = null; // la pregunta abierta en el diálogo para ese pedido
+
+  function irA(direccion) {
+    sucio = false;
+    guardada = true; // ya no hay nada que soltar ni que preguntar
+    window.location.assign(mismoSitio(direccion) ? direccion : '/entrevistas');
+  }
+
+  function mostrarBloque(pedido) {
+    if (!bloque || !textoDelBloque) return;
+    textoDelBloque.textContent = pedido.texto;
+    for (const opcion of bloque.querySelectorAll('form')) opcion.setAttribute('action', pedido.responder);
+    bloque.hidden = false;
+  }
+
+  /** El pedido ya no sigue (lo retiraron, lo respondieron o cambió la entrevista): se quita la pregunta. */
+  function olvidarPedido() {
+    const abierta = pregunta;
+    pregunta = null;
+    pedidoActual = null;
+    if (abierta) window.cerrarPregunta?.(abierta); // solo ESA pregunta: si hay otra abierta, sigue
+    if (bloque) bloque.hidden = true;
+  }
+
+  async function responderPedido(pedido, confirmar) {
+    const respuesta = await fetch(pedido.responder, {
+      method: 'POST',
+      headers: cabeceras({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }),
+      credentials: 'same-origin',
+      body: new URLSearchParams({ confirmar: confirmar ? 'si' : 'no', volver: id }),
+    });
+    const datos = await respuesta.json().catch(() => ({}));
+    if (datos.ir) {
+      irA(datos.ir); // HU-06.7 · pasó a rojo: sale del formulario con el aviso
+      return;
+    }
+    if (!respuesta.ok) throw new Error('no se pudo responder');
+    if (bloque) bloque.hidden = true; // canceló (o ya no seguía): sigue entrevistando
+  }
+
+  function preguntarPedido(pedido) {
+    pedidoActual = pedido;
+    const abierta = window.preguntarEnPagina?.(pedido.texto, formulario.dataset.mensajeConfirmar || '',
+      formulario.dataset.mensajeCancelar || '', { alEscapar: null });
+    if (!abierta) {
+      mostrarBloque(pedido); // sin diálogo, o hay otra pregunta abierta: queda escrita arriba
+      return;
+    }
+    pregunta = abierta;
+    abierta.then((confirmar) => {
+      if (pregunta !== abierta) return; // se cerró porque el pedido cambió o ya no sigue
+      pregunta = null;
+      if (confirmar === null) {
+        mostrarBloque(pedido); // Esc o "atrás": no respondió; la pregunta queda escrita arriba
+        return;
+      }
+      responderPedido(pedido, confirmar).catch(() => {
+        mostrarBloque(pedido);
+        mostrarAviso(textoConexion);
+      });
+    });
+  }
+
+  // Los botones del bloque, con JavaScript, responden sin recargar (lo escrito sigue aquí).
+  bloque?.addEventListener('submit', (evento) => {
+    if (!pedidoActual) return; // todavía no se preguntó: el formulario va solo, como sin JavaScript
+    evento.preventDefault();
+    evento.stopPropagation(); // no es "salir sin guardar": no pasa por esa pregunta
+    const confirmar = evento.target.elements.confirmar?.value === 'si';
+    responderPedido(pedidoActual, confirmar).catch(() => mostrarAviso(textoConexion));
+  });
+
+  async function mirarPedido() {
+    try {
+      const respuesta = await fetch(ruta('estado'), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      if (respuesta.status === 401) return; // la sesión se cerró: al guardar se avisa (CB-02)
+      const datos = await respuesta.json().catch(() => ({}));
+      if (datos.ir) {
+        irA(datos.ir); // pasó a rojo (confirmado o vencido): sale con el aviso
+        return;
+      }
+      const pedido = datos.pedido;
+      if (!pedido) {
+        if (pedidoActual) olvidarPedido();
+        return;
+      }
+      if (pedidoActual?.id !== pedido.id) {
+        olvidarPedido(); // si era otro pedido, su pregunta se cierra primero
+        preguntarPedido(pedido);
+      }
+    } catch {
+      // Sin conexión un momento: se vuelve a preguntar.
+    }
+  }
+  mirarPedido();
+  setInterval(mirarPedido, CADA);
 
   // --- Los errores bajo cada campo (HU-09.5, HU-09.6) ---
   function limpiarErrores() {

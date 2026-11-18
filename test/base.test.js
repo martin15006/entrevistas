@@ -401,7 +401,8 @@ test('RN-13 · CB-27 · un solo reloj: la base dice qué día es hoy en Colombia
 });
 
 test('RN-13 · al guardarse o marcarse "Salió", la entrevista deja de estar "En curso" (en 10 y en global.sql)', () => {
-  const soltarAlCambiar = /if new\.estado is distinct from old\.estado then\s+new\.en_curso_por := null; new\.en_curso_desde := null;\s+end if;\s+return new;/;
+  // En global.sql también se suelta a quien se la quitaron con "Abrir igual" (database/12).
+  const soltarAlCambiar = /if new\.estado is distinct from old\.estado then\s+new\.en_curso_por := null; new\.en_curso_desde := null;\s+(new\.en_curso_previo_por := null; new\.en_curso_previo_desde := null;\s+)?end if;\s+return new;/;
   assert.match(SQL10_SIN_COMENTARIOS, soltarAlCambiar);
   assert.match(GLOBAL.split('\n').map((l) => l.replace(/--.*$/, '')).join('\n'), soltarAlCambiar);
 });
@@ -446,6 +447,186 @@ test('RN-13 · HU-09.9 · abrir no le quita a otra persona su "En curso" sin "Ab
   assert.match(abrir, /return jsonb_build_object\('resultado', 'ok', 'desde', now\(\)\);/);
   assert.match(funcion10('soltar_entrevista'), /where id = p_id and en_curso_por = \(select auth\.uid\(\)\) and en_curso_desde = p_desde;/);
   assert.match(funcion10('soltar_mis_entrevistas'), /where en_curso_por = \(select auth\.uid\(\)\) and estado = 'pendiente';/);
+});
+
+// --- 11-pedir-el-rojo-salio-e-historial.sql (tanda 10, enmienda 6). En vivo: test-vivo/. ---
+
+const SQL11 = leer('database', '11-pedir-el-rojo-salio-e-historial.sql');
+const SQL11_SIN_COMENTARIOS = SQL11.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
+const funcion11 = (nombre) => new RegExp(`create or replace function public\\.${nombre}\\([\\s\\S]*?\\$\\$;`).exec(SQL11_SIN_COMENTARIOS)?.[0] ?? '';
+
+test('RN-14 · CL-03 · el historial y los pedidos: solo los leen las cuentas activas y nadie los escribe directo', () => {
+  for (const linea of [
+    'alter table public.historial    enable row level security;',
+    'alter table public.pedidos_rojo enable row level security;',
+    'revoke all on public.historial, public.pedidos_rojo from anon, authenticated;',
+    'grant select on public.historial, public.pedidos_rojo to authenticated;',
+  ]) {
+    assert.ok(SQL11.includes(linea), linea);
+    assert.ok(GLOBAL.includes(linea), `global.sql: ${linea}`);
+  }
+  assert.match(SQL11_SIN_COMENTARIOS, /create policy "cuentas activas leen el historial" on public\.historial\s+for select to authenticated using \(\(select public\.es_cuenta_activa\(\)\)\);/);
+  assert.doesNotMatch(SQL11_SIN_COMENTARIOS, /grant (insert|update|delete|all)/i);
+  // CL-02 · Ninguna de las dos guarda datos del censo ni de la entrevista: solo qué, quién y cuándo.
+  const tablas = (/create table public\.historial \([\s\S]*?\);/.exec(SQL11_SIN_COMENTARIOS)[0]
+    + /create table public\.pedidos_rojo \([\s\S]*?\);/.exec(SQL11_SIN_COMENTARIOS)[0]).toLowerCase();
+  assert.doesNotMatch(tablas, /cedula|nombre|relato|lugar|telefono|direccion|placa/);
+});
+
+test('RN-14 · el historial no se cambia ni se borra (solo la limpieza de pruebas), y anota cada acción', () => {
+  assert.match(funcion11('proteger_historial'), /raise exception 'El historial no se cambia ni se borra'/);
+  assert.match(SQL11_SIN_COMENTARIOS, /create trigger proteger_historial\s+before update or delete on public\.historial/);
+  assert.match(SQL11_SIN_COMENTARIOS, /create trigger anotar_decision\s+after update on public\.candidatos/);
+  assert.match(SQL11_SIN_COMENTARIOS, /create trigger anotar_estado\s+after update on public\.entrevistas/);
+  assert.match(funcion11('anotar_decision'), /case new\.decision when 'entrevistar' then 'verde' else 'rojo' end, new\.decidido_por/);
+  assert.match(funcion11('anotar_estado'), /values \('salio', new\.salio_por/);
+  assert.match(funcion11('anotar_estado'), /values \('deshacer_salio', \(select auth\.uid\(\)\)/);
+  for (const accion of ['pedir_rojo', 'confirmar_rojo', 'cancelar_rojo', 'retirar_rojo', 'rojo_vencido', 'pedido_sin_efecto']) {
+    assert.ok(SQL11_SIN_COMENTARIOS.includes(`'${accion}'`), accion);
+  }
+  // La limpieza de las pruebas borra primero su historial y sus pedidos.
+  const limpiar = funcion11('limpiar_pruebas');
+  assert.ok(limpiar.indexOf('delete from public.historial') < limpiar.indexOf('delete from public.entrevistas'));
+  assert.ok(limpiar.indexOf('delete from public.pedidos_rojo') < limpiar.indexOf('delete from public.entrevistas'));
+});
+
+test('HU-06.6 · HU-06.7 · el rojo sobre una entrevista que OTRA persona está haciendo se pide, con 3 minutos', () => {
+  assert.match(SQL11, /drop function public\.decidir_candidato\(bigint, text, text, timestamptz\);/, 'no queda la puerta vieja');
+  const decidir = funcion11('decidir_candidato');
+  assert.match(decidir, /if p_decision = 'no_entrevistar' and v_estado = 'pendiente'\s+and v_en_curso_por is distinct from v_yo and public\.en_curso_vigente\(v_en_curso_desde\) then/);
+  assert.match(decidir, /if not coalesce\(p_pedir, false\) then\s+return jsonb_build_object\('resultado', 'en_curso'/);
+  assert.match(decidir, /now\(\) \+ interval '3 minutes'/);
+  assert.match(decidir, /perform public\.anular_pedidos\(v_entrevista, v_yo, 'rojo'\);/);
+  assert.ok(GLOBAL.includes('grant execute on function public.decidir_candidato(bigint, text, text, timestamptz, boolean) to authenticated;'));
+  assert.ok(!GLOBAL.includes('function public.decidir_candidato(bigint, text, text, timestamptz)'), 'global.sql sin la firma vieja');
+  // Responder solo quien la está haciendo; retirar solo quien pidió.
+  assert.match(funcion11('responder_pedido_rojo'), /if v\.para is distinct from v_yo then return jsonb_build_object\('resultado', 'no_es_tuyo'\)/);
+  assert.match(funcion11('retirar_pedido_rojo'), /if v\.pedido_por is distinct from v_yo then return jsonb_build_object\('resultado', 'no_es_tuyo'\)/);
+});
+
+test('HU-06.7 · el rojo del pedido queda a nombre de quien lo pidió, y nadie llama a las funciones internas', () => {
+  const aplicar = funcion11('aplicar_pedido_rojo');
+  assert.match(aplicar, /perform set_config\('entrevistas\.decide_por', v\.pedido_por::text, true\);\s+update public\.candidatos set decision = 'no_entrevistar'/);
+  assert.match(aplicar, /perform set_config\('entrevistas\.decide_por', '', true\);/);
+  assert.match(funcion11('proteger_candidato'), /new\.decidido_por := coalesce\(nullif\(current_setting\('entrevistas\.decide_por', true\), ''\)::uuid, yo\);/);
+  // Primero el pedido y después la entrevista, en todas: así dos acciones a la vez no se traban.
+  assert.ok(aplicar.indexOf('from public.pedidos_rojo where id = p_pedido for update') < aplicar.indexOf('from public.entrevistas i'));
+  for (const nombre of ['guardar_entrevista', 'marcar_salio']) {
+    const cuerpo = funcion11(nombre);
+    assert.ok(cuerpo.indexOf("from public.pedidos_rojo where entrevista_id = p_id and estado = 'pendiente' for update")
+      < cuerpo.indexOf('from public.entrevistas where id = p_id'), nombre);
+  }
+  for (const [nombre, firma] of [['aplicar_pedido_rojo', 'bigint, text, uuid'], ['anular_pedidos', 'bigint, uuid, text']]) {
+    assert.ok(SQL11.includes(`revoke execute on function public.${nombre}(${firma}) from public, anon, authenticated, service_role;`), nombre);
+    assert.ok(!SQL11.includes(`grant execute on function public.${nombre}(`), `${nombre}: nadie la llama directo`);
+  }
+  assert.match(funcion11('resolver_pedidos_vencidos'), /where estado = 'pendiente' and vence_en <= now\(\)\s+order by id\s+for update skip locked/);
+});
+
+test('HU-10 · Salió y Deshacer por sus funciones; Deshacer solo hasta 3 días', () => {
+  assert.match(funcion11('se_puede_deshacer'), /p_salio_en is not null and p_salio_en > now\(\) - interval '3 days'/);
+  assert.match(funcion11('deshacer_salio'), /if not public\.se_puede_deshacer\(v_salio_en\) then\s+return jsonb_build_object\('resultado', 'vencido'\)/);
+  assert.match(funcion11('marcar_salio'), /update public\.entrevistas set estado = 'salio' where id = p_id;\s+perform public\.anular_pedidos\(p_id, v_yo, 'salio'\);/);
+  assert.match(funcion11('entrevistas_del_dia'), /'puede_deshacer', public\.se_puede_deshacer\(i\.salio_en\)/);
+  for (const nombre of ['marcar_salio', 'deshacer_salio', 'responder_pedido_rojo', 'retirar_pedido_rojo', 'resolver_pedidos_vencidos']) {
+    const cuerpo = funcion11(nombre);
+    assert.match(cuerpo, /security definer\s+set search_path = ''/, nombre);
+    assert.match(cuerpo, /begin\s+if not \(select public\.es_cuenta_activa\(\)\) then\s+raise exception/, `${nombre}: lo primero que hace`);
+  }
+  for (const nombre of ['pedido_rojo', 'estado_de_entrevista', 'ver_entrevista', 'revision_del_censo']) {
+    const cuerpo = funcion11(nombre);
+    assert.match(cuerpo, /security invoker/, nombre);
+    assert.doesNotMatch(cuerpo, /security definer|insert |update |delete /, `${nombre} solo lee`);
+  }
+});
+
+// --- 12-proteger-el-pedido-de-rojo.sql (PYA tanda 10 y decisiones de Martín, 2026-11-17). En vivo: test-vivo/. ---
+
+const SQL12 = leer('database', '12-proteger-el-pedido-de-rojo.sql');
+const SQL12_SIN_COMENTARIOS = SQL12.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
+const funcion12 = (nombre) => new RegExp(`create or replace function public\\.${nombre}\\([\\s\\S]*?\\$\\$;`).exec(SQL12_SIN_COMENTARIOS)?.[0] ?? '';
+
+test('HU-06.6 · HU-09.9 · "Abrir igual" guarda a quién se le quitó, y el rojo se le sigue pidiendo a esa persona', () => {
+  const otra = funcion12('otra_persona_en_curso');
+  assert.match(otra, /when p_por is not null and p_por is distinct from p_yo and public\.en_curso_vigente\(p_desde\) then p_por/);
+  assert.match(otra, /when p_previo_por is not null and p_previo_por is distinct from p_yo and public\.en_curso_vigente\(p_previo_desde\) then p_previo_por/);
+  const abrir = funcion12('abrir_entrevista');
+  assert.match(abrir, /en_curso_previo_por = v_por, en_curso_previo_desde = v_desde/);
+  assert.match(abrir, /elsif v_previo_por = v_yo then\s+update public\.entrevistas set en_curso_por = v_yo, en_curso_desde = now\(\),\s+en_curso_previo_por = null/);
+  // Al cambiar de estado, ya nadie la está haciendo: tampoco quien se la quitaron.
+  assert.match(funcion12('proteger_entrevista'), /if new\.estado is distinct from old\.estado then\s+new\.en_curso_por := null; new\.en_curso_desde := null;\s+new\.en_curso_previo_por := null; new\.en_curso_previo_desde := null;/);
+  assert.match(funcion12('soltar_entrevista'), /where id = p_id and en_curso_previo_por = \(select auth\.uid\(\)\) and en_curso_previo_desde = p_desde;/);
+  assert.match(funcion12('soltar_mis_entrevistas'), /where en_curso_previo_por = \(select auth\.uid\(\)\) and estado = 'pendiente';/);
+  const decidir = funcion12('decidir_candidato');
+  assert.match(decidir, /v_otra := public\.otra_persona_en_curso\(v_en_curso_por, v_en_curso_desde, v_previo_por, v_previo_desde, v_yo\);\s+if p_decision = 'no_entrevistar' and v_estado = 'pendiente' and v_otra is not null then/);
+  assert.match(decidir, /values \(v_entrevista, p_candidato, v_yo, v_otra, now\(\) \+ interval '3 minutes'\)/);
+  // CB-24 · "Le avisamos a…" dice a quién se le pidió de verdad.
+  assert.match(decidir, /'para', \(select nombre from public\.perfiles where id = v_pedido_para\)/);
+  assert.match(funcion12('revision_del_censo'), /where id = public\.otra_persona_en_curso\(i\.en_curso_por, i\.en_curso_desde, i\.en_curso_previo_por, i\.en_curso_previo_desde, v_yo\)/);
+});
+
+test('Martín 2026-11-17 · solo quien la hace marca Salió; un Salió de más de 3 días no se cambia; no se insiste', () => {
+  assert.match(funcion12('marcar_salio'), /v_otra := public\.otra_persona_en_curso\([^)]*\);\s+if v_otra is not null then\s+return jsonb_build_object\('resultado', 'en_curso'/);
+  const decidir = funcion12('decidir_candidato');
+  assert.match(decidir, /if v_estado = 'salio' and not public\.se_puede_deshacer\(v_salio_en\) then\s+return jsonb_build_object\('resultado', 'salio_bloqueado'\);/);
+  assert.match(funcion12('revision_del_censo'), /'salio_bloqueado', coalesce\(i\.candidato_id = c\.id and i\.estado = 'salio' and not public\.se_puede_deshacer\(i\.salio_en\), false\)/);
+  assert.match(decidir, /p\.pedido_por = v_yo and p\.estado = 'cancelado'\s+and p\.respondido_por = v_otra and public\.en_curso_vigente\(p\.respondido_en\)\) then\s+return jsonb_build_object\('resultado', 'pedido_cancelado'/);
+  // El orden de las preguntas: no insistir va antes de preguntar si se pide.
+  assert.ok(decidir.indexOf("'pedido_cancelado'") < decidir.indexOf("'resultado', 'en_curso'"));
+});
+
+test('HU-06.7 · el rojo sale a nombre de otra persona solo con su pedido pendiente, y con la hora del vencimiento', () => {
+  const guardia = funcion12('proteger_candidato');
+  assert.match(guardia, /if v_por is not null and new\.decision = 'no_entrevistar' and exists \(\s+select 1 from public\.pedidos_rojo p\s+where p\.candidato_id = new\.id and p\.estado = 'pendiente' and p\.pedido_por = v_por\) then/);
+  assert.match(guardia, /new\.decidido_en := coalesce\(v_en, now\(\)\);/);
+  const aplicar = funcion12('aplicar_pedido_rojo');
+  assert.match(aplicar, /v_en := case when p_estado = 'vencido' then v\.vence_en else now\(\) end;/);
+  assert.match(aplicar, /perform set_config\('entrevistas\.decide_en', v_en::text, true\);/);
+  assert.match(aplicar, /if not exists \(select 1 from public\.perfiles where id = v\.pedido_por and activo\) then\s+perform public\.anular_pedidos\(v\.entrevista_id, p_por, 'cuenta_inactiva'\);/);
+  assert.match(funcion12('anotar_decision'), /insert into public\.historial \(accion, por, en, candidato_id, entrevista_id, detalle\)[\s\S]*new\.decidido_por, new\.decidido_en, new\.id/);
+  assert.match(funcion12('anular_pedidos'), /set estado = 'sin_efecto', respondido_en = now\(\), motivo = p_motivo/);
+  assert.match(funcion12('pedido_rojo'), /'motivo', p\.motivo/);
+  // decidir no hereda un nombre que quedó puesto: lo borra antes de decidir.
+  assert.match(funcion12('decidir_candidato'), /perform set_config\('entrevistas\.decide_por', '', true\);\s+perform set_config\('entrevistas\.decide_en', '', true\);/);
+});
+
+test('PYA tanda 10 · siempre en el mismo orden (paciente, pedido, entrevista), y cada función resuelve solo su pedido', () => {
+  const decidir = funcion12('decidir_candidato');
+  const paciente = decidir.indexOf('from public.estancias where id = v_estancia for update');
+  const resolver = decidir.indexOf('perform public.resolver_pedido_de(v_entrevista)');
+  const pedido = decidir.indexOf("from public.pedidos_rojo p where p.entrevista_id = v_entrevista and p.estado = 'pendiente'\n    for update");
+  const entrevista = decidir.indexOf('from public.entrevistas where estancia_id = v_estancia\n  for update');
+  assert.ok(paciente > 0 && paciente < resolver && resolver < pedido && pedido < entrevista, 'decidir: el orden');
+  for (const nombre of ['decidir_candidato', 'guardar_entrevista', 'marcar_salio', 'responder_pedido_rojo', 'retirar_pedido_rojo', 'abrir_entrevista']) {
+    assert.doesNotMatch(funcion12(nombre), /resolver_pedidos_vencidos/, `${nombre}: no aplica los vencidos de todos`);
+  }
+  for (const nombre of ['guardar_entrevista', 'marcar_salio', 'abrir_entrevista']) {
+    const cuerpo = funcion12(nombre);
+    assert.ok(cuerpo.indexOf('perform public.resolver_pedido_de(p_id)') > 0
+      && cuerpo.indexOf('perform public.resolver_pedido_de(p_id)') < cuerpo.indexOf('from public.entrevistas where id = p_id'), nombre);
+  }
+  for (const nombre of ['responder_pedido_rojo', 'retirar_pedido_rojo']) {
+    assert.match(funcion12(nombre), /if v\.vence_en <= now\(\) then\s+return jsonb_build_object\('resultado', public\.aplicar_pedido_rojo\(p_pedido, 'vencido', null\)\);/, nombre);
+  }
+  assert.ok(SQL12.includes('revoke execute on function public.resolver_pedido_de(bigint) from public, anon, authenticated, service_role;'));
+  assert.ok(!SQL12.includes('grant execute on function public.resolver_pedido_de('), 'nadie la llama directo');
+  assert.match(funcion12('resolver_pedido_de'), /where entrevista_id = p_entrevista and estado = 'pendiente' and vence_en <= now\(\)\s+for update;/);
+});
+
+test('RN-14 · el historial tampoco se vacía, ni la llave del servidor lo escribe; la limpieza no borra el de pacientes de verdad', () => {
+  assert.match(SQL12_SIN_COMENTARIOS, /create trigger proteger_historial_vaciar\s+before truncate on public\.historial\s+for each statement execute function public\.proteger_historial\(\);/);
+  const revoke = 'revoke insert, update, delete, truncate, references, trigger on public.historial from service_role;';
+  assert.ok(SQL12.includes(revoke) && GLOBAL.includes(revoke));
+  const limpiar = funcion12('limpiar_pruebas');
+  assert.doesNotMatch(limpiar, /h\.por = any\(pruebas\)/, 'no borra por autor: solo los pacientes de las pruebas');
+  assert.match(limpiar, /delete from public\.historial h\s+where h\.candidato_id in \(select c\.id from public\.candidatos c join public\.censos z on z\.id = c\.censo_id where z\.subido_por = any\(pruebas\)\);/);
+  assert.ok(limpiar.indexOf("raise exception 'Las pruebas dejaron historial") < limpiar.indexOf('delete from public.entrevistas'));
+  // El archivo para vaciar la base de desarrollo prende el permiso de la limpieza antes del truncate
+  // (vive en docs/, que no se sube: en una copia del repositorio no está y no se revisa).
+  if (!fs.existsSync(path.join(RAIZ, 'docs', 'vaciar-base-desarrollo.sql'))) return;
+  const vaciar = leer('docs', 'vaciar-base-desarrollo.sql');
+  assert.ok(vaciar.indexOf("set_config('entrevistas.limpiando_pruebas', 'si', true)") > 0
+    && vaciar.indexOf("set_config('entrevistas.limpiando_pruebas', 'si', true)") < vaciar.indexOf('truncate table'));
 });
 
 test('RN-02 · RN-10 · la base exige una estancia por cédula y fecha, y los 5 datos para "entrevistado"', () => {

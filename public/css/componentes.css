@@ -216,3 +216,23 @@
   font-size: 1.0625rem;
   color: var(--texto-suave);
 }
+
+/* La pregunta dentro de la página (RNF-11): Entrevistas, el formulario y Revisión (partes/dialogo.ejs
+   y la de "Salir sin guardar"). */
+.dialogo {
+  width: min(28rem, calc(100% - 2 * var(--espacio)));
+  padding: 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--texto);
+}
+
+.dialogo::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.dialogo__texto {
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
+}

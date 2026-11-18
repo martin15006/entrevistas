@@ -158,20 +158,16 @@
   min-height: 0;
 }
 
-/* HU-09.8 · RNF-11 · La pregunta de salir sin guardar, dentro de la página. */
-.entrevista__dialogo {
-  width: min(28rem, calc(100% - 2 * var(--espacio)));
-  padding: 1rem;
-  border: 1px solid var(--borde);
-  border-radius: var(--radio);
-  background: var(--superficie);
-  color: var(--texto);
+/* HU-06.7 · El pedido de rojo de otra persona, arriba del formulario (sin JavaScript). */
+.entrevista__pedido {
+  border-left: 4px solid var(--peligro);
 }
 
-.entrevista__dialogo::backdrop {
-  background: rgb(0 0 0 / 40%);
+.entrevista__pedido p {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
 }
 
-.entrevista__dialogo p {
-  margin: 0 0 1rem;
+.entrevista__pedido form {
+  display: contents;
 }

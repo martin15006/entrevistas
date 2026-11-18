@@ -8,6 +8,20 @@
   <% if (locals.aviso) { %>
     <p class="aviso aviso--error" role="alert"><%= locals.aviso %></p>
   <% } %>
+  <% if (locals.pregunta) { %>
+    <%# HU-06.6 sin JavaScript · Otra persona la está haciendo: "Pedir el rojo" o "Cancelar". %>
+    <div class="aviso revision__pregunta" role="alert">
+      <p><%= locals.pregunta.texto %></p>
+      <form class="acciones" method="post" action="/revision/decidir">
+        <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+        <% for (const [nombre, valor] of Object.entries(locals.pregunta.campos)) { %>
+          <input type="hidden" name="<%= nombre %>" value="<%= valor %>">
+        <% } %>
+        <button type="submit" class="boton boton--rojo"><%= locals.mensajes.pedirSi %></button>
+        <a class="boton boton--secundario" href="<%= locals.pregunta.cancelar %>"><%= locals.mensajes.cancelar %></a>
+      </form>
+    </div>
+  <% } %>
 
   <% if (!r.censo) { %>
     <p class="aviso"><%= r.mensaje %></p>
@@ -63,6 +77,23 @@
                     <p class="candidato__nombre"><%= c.nombre %></p>
                     <p class="candidato__detalle"><%= c.cedula %> · <span class="candidato__dia"><%= c.dia %></span></p>
                     <p class="candidato__decision"><%= c.icono %> <%= c.etiqueta %><% if (c.quien) { %> · <%= c.quien %><% } %></p>
+                    <% if (c.enCurso) { %>
+                      <%# HU-06.6 · Otra persona está haciendo su entrevista ahora (RN-13). %>
+                      <p class="candidato__en-curso"><%= c.enCurso %></p>
+                    <% } %>
+                    <% if (c.pedido) { %>
+                      <%# HU-06.7 · El pedido de rojo que espera respuesta: el mío se puede retirar. %>
+                      <div class="candidato__pedido"<% if (c.pedido.mio) { %> data-pedido="<%= c.pedido.estadoHref %>"<% } %>>
+                        <p><%= c.pedido.texto %></p>
+                        <% if (c.pedido.mio) { %>
+                          <form method="post" action="<%= c.pedido.retirar %>" data-retirar>
+                            <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+                            <input type="hidden" name="dia" value="<%= r.censo.fecha %>">
+                            <button type="submit" class="boton boton--secundario"><%= r.textos.retirarPedido %></button>
+                          </form>
+                        <% } %>
+                      </div>
+                    <% } %>
                     <% if (c.otroCenso) { %>
                       <p class="candidato__otro"><a href="<%= c.otroCenso.href %>"><%= c.otroCenso.texto %></a></p>
                     <% } %>
@@ -72,6 +103,9 @@
                         <summary>Cambiar decisión</summary>
                         <% if (c.entrevistaHecha) { %>
                           <p class="aviso"><%= r.textos.entrevistaHecha %></p>
+                        <% } else if (c.salioBloqueado) { %>
+                          <%# HU-10.2 · Salió hace más de 3 días: queda así (Martín, 2026-11-17). %>
+                          <p class="aviso"><%= r.textos.salioBloqueado %></p>
                         <% } else { %>
                           <%- include('decidir', { c, decision: c.cambiarA, texto: c.cambiarEtiqueta, clase: claseDe(c.cambiarA), desde: c.desde, desdeEn: c.desdeEn, dia: r.censo.fecha }) %>
                         <% } %>

@@ -112,8 +112,8 @@ test('HU-08.6 · RN-13 · "En curso · [nombre]" cuando la base dice que otra pe
 });
 
 test('HU-09.4 · al volver de guardar, "Entrevista guardada."', () => {
-  assert.equal(armar(resultado(), { guardada: true }).guardada, 'Entrevista guardada.');
-  assert.equal(armar(resultado()).guardada, null);
+  assert.equal(armar(resultado(), { guardada: true }).exito, 'Entrevista guardada.');
+  assert.equal(armar(resultado()).exito, null);
 });
 
 test('base · lo vacío tiene su aviso: sin pendientes, sin hechas y sin salidas ese día', () => {

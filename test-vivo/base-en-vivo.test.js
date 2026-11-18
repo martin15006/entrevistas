@@ -736,6 +736,243 @@ test('HU-09 · RN-13 · CB-17 · CB-24 · en vivo · ver, abrir, soltar y guarda
   }
 });
 
+// --- Tanda 10 (database/11) · historial, Salió y Deshacer, y el pedido de rojo. Censos de septiembre de 1999. ---
+
+const DIA_SALIO = '1999-09-01';
+const DIA_PEDIDO = '1999-09-02';
+const DIA_PROTEGER = '1999-09-03'; // database/12 (PYA tanda 10)
+
+/** Un censo inventado de un día con esos pacientes (por clave), decididos en verde por Ana; los ids de sus entrevistas. */
+async function censoConVerdes(fecha, claves) {
+  const cedulas = Object.fromEntries(claves.map((clave) => [clave, cedulaInventada()]));
+  fila(await cuentas.ana.cliente.rpc('guardar_censo', {
+    p_fecha: fecha,
+    p_filas: claves.map((clave, i) => ({
+      cedula: cedulas[clave], fecha_ingreso: fecha, nombre: `TST ${clave.toUpperCase()}`, nombre_busqueda: `tst ${clave}`,
+      piso: 'UCI', cama: `${i + 2} (Hombre)`, dias: 0, orden: i + 2,
+    })),
+  }));
+  const candidatos = fila(await cuentas.ana.cliente.rpc('revision_del_censo', { p_fecha: fecha })).candidatos;
+  const ids = {};
+  for (const clave of claves) {
+    const c = candidatos.find((x) => x.cedula === cedulas[clave]);
+    assert.deepEqual(await decidirComo('ana', c.id, 'entrevistar'), { resultado: 'ok' });
+    ids[clave] = { candidato: c.id, entrevista: fila(await admin.from('entrevistas').select('id').eq('candidato_id', c.id).single()).id };
+  }
+  return ids;
+}
+const historialDe = async (candidato) => fila(await admin.from('historial').select('accion, por, entrevista_id, detalle, en').eq('candidato_id', candidato).order('id'));
+const rpcDe = async (cuenta, funcion, argumentos) => fila(await cuentas[cuenta].cliente.rpc(funcion, argumentos));
+
+test('HU-10 · RN-14 · en vivo · Salió y Deshacer, con su historial; pasados 3 días ya no se deshace', { skip: saltar }, async () => {
+  const { uno, dos } = await censoConVerdes(DIA_SALIO, ['uno', 'dos']);
+  assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: uno.entrevista }), { resultado: 'ok' });
+  const salida = fila(await admin.from('entrevistas').select('estado, salio_por').eq('id', uno.entrevista).single());
+  assert.deepEqual([salida.estado, salida.salio_por], ['salio', cuentas.beto.id], 'RN-08: a nombre de quien la marcó');
+  assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: uno.entrevista }), { resultado: 'ok' }, 'CB-24');
+  assert.deepEqual(await rpcDe('ana', 'marcar_salio', { p_id: uno.entrevista }), { resultado: 'ya_salio', por: 'TST BETO PRUEBA' });
+
+  // HU-10.2 · Deshacer la devuelve a Pendiente y el historial guarda quién la había marcado.
+  assert.deepEqual(await rpcDe('ana', 'deshacer_salio', { p_id: uno.entrevista }), { resultado: 'ok' });
+  assert.equal(fila(await admin.from('entrevistas').select('estado').eq('id', uno.entrevista).single()).estado, 'pendiente');
+  const historial = await historialDe(uno.candidato);
+  assert.deepEqual(historial.map((h) => [h.accion, h.por]), [
+    ['verde', cuentas.ana.id], ['salio', cuentas.beto.id], ['deshacer_salio', cuentas.ana.id],
+  ]);
+  assert.equal(historial[2].detalle.salio_por, cuentas.beto.id);
+
+  // Pasados 3 días (la hora se pone a mano con la llave del servidor) ya no se puede deshacer.
+  assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: dos.entrevista }), { resultado: 'ok' });
+  const haceDias = (dias, segundos = 0) => new Date(Date.now() - dias * 24 * 60 * 60 * 1000 + segundos * 1000).toISOString();
+  fila(await admin.from('entrevistas').update({ salio_en: haceDias(3, 60) }).eq('id', dos.entrevista).select('id'));
+  const deHoy = fila(await cuentas.ana.cliente.rpc('entrevistas_del_dia', { p_fecha: hoyBogota(new Date(haceDias(3, 60))) })).salieron;
+  assert.equal(deHoy.find((s) => s.id === dos.entrevista)?.puede_deshacer, true, 'a las 71:59, todavía');
+  fila(await admin.from('entrevistas').update({ salio_en: haceDias(3) }).eq('id', dos.entrevista).select('id'));
+  assert.deepEqual(await rpcDe('ana', 'deshacer_salio', { p_id: dos.entrevista }), { resultado: 'vencido' });
+  assert.equal(fila(await admin.from('entrevistas').select('estado').eq('id', dos.entrevista).single()).estado, 'salio');
+
+  // RN-14 · El historial no se cambia ni se borra: ni con la llave del servidor (desde database/12 ni
+  // tiene el permiso: 42501); las cuentas ni lo escriben.
+  const { error: cambiar } = await admin.from('historial').update({ por: null }).eq('candidato_id', uno.candidato);
+  assert.equal(cambiar?.code, '42501');
+  const { error: borrar } = await admin.from('historial').delete().eq('candidato_id', uno.candidato);
+  assert.equal(borrar?.code, '42501');
+  const { error: inventar } = await admin.from('historial').insert({ accion: 'verde', candidato_id: uno.candidato });
+  assert.equal(inventar?.code, '42501', 'ni la llave del servidor lo escribe');
+  const { error: escribir } = await cuentas.ana.cliente.from('historial').insert({ accion: 'verde', candidato_id: uno.candidato });
+  assert.equal(escribir?.code, '42501');
+  const { error: vaciar } = await cuentas.ana.cliente.from('entrevistas').update({ estado: 'salio' }).eq('id', uno.entrevista);
+  assert.equal(vaciar?.code, '42501', 'Salió solo por su función');
+  assert.equal((await historialDe(uno.candidato)).length, 3);
+  assert.ok(fila(await cuentas.ana.cliente.from('historial').select('id').eq('candidato_id', uno.candidato)).length === 3, 'las cuentas activas lo leen');
+});
+
+test('HU-06.6 · HU-06.7 · RN-14 · en vivo · el pedido de rojo: cancelar, confirmar, retirar, vencer y sin efecto', { skip: saltar }, async () => {
+  const { a, b, c, d } = await censoConVerdes(DIA_PEDIDO, ['a', 'b', 'c', 'd']);
+  const horaDe = async (candidato) => fila(await admin.from('candidatos').select('decidido_en').eq('id', candidato).single()).decidido_en;
+  const rojo = async (cuenta, candidato, pedir = false) => fila(await cuentas[cuenta].cliente.rpc('decidir_candidato', {
+    p_candidato: candidato, p_decision: 'no_entrevistar', p_desde: 'entrevistar', p_desde_en: await horaDe(candidato), p_pedir: pedir,
+  }));
+  for (const x of [a, b, c, d]) assert.equal((await rpcDe('beto', 'abrir_entrevista', { p_id: x.entrevista })).resultado, 'ok');
+
+  // HU-06.6 · Beto la está haciendo: sin pedir, no pasa; Revisión le dice a Ana "En curso".
+  assert.deepEqual(await rojo('ana', a.candidato), { resultado: 'en_curso', por: 'TST BETO PRUEBA' });
+  const enRevision = fila(await cuentas.ana.cliente.rpc('revision_del_censo', { p_fecha: DIA_PEDIDO })).candidatos.find((x) => x.id === a.candidato);
+  assert.equal(enRevision.en_curso, 'TST BETO PRUEBA');
+  assert.equal(enRevision.pedido, null);
+
+  // HU-06.7 · Pedirlo: 3 minutos para responder.
+  const pedido = await rojo('ana', a.candidato, true);
+  assert.deepEqual([pedido.resultado, pedido.para], ['pedido', 'TST BETO PRUEBA']);
+  const minutos = (Date.parse(pedido.vence_en) - Date.now()) / 60000;
+  // Se mide con el reloj de este PC, que puede ir unos segundos distinto al de la base: margen de 30 s.
+  assert.ok(minutos > 2.5 && minutos < 3.5, `vence en 3 minutos (${minutos.toFixed(2)})`);
+  assert.equal((await rojo('ana', a.candidato, true)).pedido, pedido.pedido, 'CB-24: el mismo pedido');
+  const { error: deCeci } = await cuentas.ceci.cliente.rpc('decidir_candidato', {
+    p_candidato: a.candidato, p_decision: 'no_entrevistar', p_desde: 'entrevistar', p_desde_en: await horaDe(a.candidato), p_pedir: true,
+  });
+  assert.equal(deCeci?.code, '42501', 'una cuenta desactivada ni llega');
+  const conPedido = fila(await cuentas.ana.cliente.rpc('revision_del_censo', { p_fecha: DIA_PEDIDO })).candidatos.find((x) => x.id === a.candidato);
+  assert.deepEqual([conPedido.pedido.id, conPedido.pedido.mio, conPedido.pedido.para], [pedido.pedido, true, 'TST BETO PRUEBA']);
+  const paraBeto = await rpcDe('beto', 'estado_de_entrevista', { p_id: a.entrevista });
+  assert.deepEqual([paraBeto.estado, paraBeto.pedido.id, paraBeto.pedido.para_mi, paraBeto.pedido.por, paraBeto.pedido.paciente],
+    ['pendiente', pedido.pedido, true, 'TST ANA PRUEBA', 'TST A']);
+  assert.deepEqual(await rpcDe('ana', 'responder_pedido_rojo', { p_pedido: pedido.pedido, p_confirmar: true }), { resultado: 'no_es_tuyo' });
+  assert.deepEqual(await rpcDe('beto', 'retirar_pedido_rojo', { p_pedido: pedido.pedido }), { resultado: 'no_es_tuyo' });
+
+  // Beto cancela: sigue en verde y sigue haciéndola.
+  assert.deepEqual(await rpcDe('beto', 'responder_pedido_rojo', { p_pedido: pedido.pedido, p_confirmar: false }), { resultado: 'cancelado' });
+  assert.deepEqual([(await rpcDe('ana', 'pedido_rojo', { p_pedido: pedido.pedido })).estado, (await rpcDe('ana', 'pedido_rojo', { p_pedido: pedido.pedido })).respondido_por], ['cancelado', 'TST BETO PRUEBA']);
+  assert.equal(fila(await admin.from('candidatos').select('decision').eq('id', a.candidato).single()).decision, 'entrevistar');
+
+  // Martín, 2026-11-17 · Beto ya dijo que no: Ana no se lo vuelve a pedir en los 15 minutos siguientes.
+  assert.deepEqual(await rojo('ana', a.candidato, true), { resultado: 'pedido_cancelado', por: 'TST BETO PRUEBA' });
+  // Se adelanta la hora en que canceló (con la llave del servidor): pasados los 15 minutos, sí.
+  fila(await admin.from('pedidos_rojo').update({ respondido_en: new Date(Date.now() - 16 * 60 * 1000).toISOString() }).eq('id', pedido.pedido).select('id'));
+
+  // Otro pedido, y Beto confirma: rojo a nombre de Ana, sin la Pendiente.
+  const otro = await rojo('ana', a.candidato, true);
+  assert.deepEqual(await rpcDe('beto', 'responder_pedido_rojo', { p_pedido: otro.pedido, p_confirmar: true }), { resultado: 'confirmado' });
+  const decidido = fila(await admin.from('candidatos').select('decision, decidido_por').eq('id', a.candidato).single());
+  assert.deepEqual([decidido.decision, decidido.decidido_por], ['no_entrevistar', cuentas.ana.id]);
+  assert.deepEqual(fila(await admin.from('entrevistas').select('id').eq('id', a.entrevista)), []);
+  const despues = await rpcDe('beto', 'estado_de_entrevista', { p_id: a.entrevista });
+  assert.deepEqual([despues.estado, despues.pedido, despues.rojo], [null, null, { id: otro.pedido, estado: 'confirmado' }]);
+  assert.deepEqual((await historialDe(a.candidato)).map((h) => [h.accion, h.por]), [
+    ['verde', cuentas.ana.id], ['pedir_rojo', cuentas.ana.id], ['cancelar_rojo', cuentas.beto.id],
+    ['pedir_rojo', cuentas.ana.id], ['rojo', cuentas.ana.id], ['confirmar_rojo', cuentas.beto.id],
+  ]);
+
+  // Ana retira un pedido mientras espera.
+  const retirable = await rojo('ana', b.candidato, true);
+  assert.deepEqual(await rpcDe('ana', 'retirar_pedido_rojo', { p_pedido: retirable.pedido }), { resultado: 'retirado' });
+  assert.equal((await rpcDe('beto', 'estado_de_entrevista', { p_id: b.entrevista })).pedido, null);
+
+  // Sin respuesta: se adelanta la hora del vencimiento y pasa sola, a nombre de Ana, con la hora del vencimiento.
+  const vence = await rojo('ana', c.candidato, true);
+  const pasado = new Date(Date.now() - 5000).toISOString();
+  fila(await admin.from('pedidos_rojo').update({ vence_en: pasado }).eq('id', vence.pedido).select('id'));
+  assert.ok(await rpcDe('beto', 'resolver_pedidos_vencidos', {}) >= 1);
+  const vencido = await rpcDe('ana', 'pedido_rojo', { p_pedido: vence.pedido });
+  assert.deepEqual([vencido.estado, vencido.respondido_por], ['vencido', null]);
+  const decididoC = fila(await admin.from('candidatos').select('decidido_por, decidido_en').eq('id', c.candidato).single());
+  assert.deepEqual([decididoC.decidido_por, Date.parse(decididoC.decidido_en)], [cuentas.ana.id, Date.parse(pasado)], 'database/12: con la hora del vencimiento');
+  const historialC = await historialDe(c.candidato);
+  const ultimo = historialC.at(-1);
+  assert.deepEqual([ultimo.accion, ultimo.por, Date.parse(ultimo.en)], ['rojo_vencido', null, Date.parse(pasado)]);
+  const suRojo = historialC.at(-2);
+  assert.deepEqual([suRojo.accion, suRojo.por, Date.parse(suRojo.en)], ['rojo', cuentas.ana.id, Date.parse(pasado)], 'el rojo del historial, también');
+
+  // Si Beto guarda antes de responder, el pedido no sigue.
+  const tarde = await rojo('ana', d.candidato, true);
+  assert.deepEqual(fila(await guardarComo('beto', d.entrevista)), { resultado: 'ok' });
+  assert.equal((await rpcDe('ana', 'pedido_rojo', { p_pedido: tarde.pedido })).estado, 'sin_efecto');
+  assert.equal(fila(await admin.from('candidatos').select('decision').eq('id', d.candidato).single()).decision, 'entrevistar');
+
+  // CL-03 · Ni una cuenta desactivada ni un visitante usan las funciones nuevas.
+  const visitante = createClient(URL_SUPABASE, PUBLICABLE, SIN_GUARDAR);
+  for (const [funcion, argumentos] of [['marcar_salio', { p_id: b.entrevista }], ['deshacer_salio', { p_id: b.entrevista }],
+    ['resolver_pedidos_vencidos', {}], ['responder_pedido_rojo', { p_pedido: tarde.pedido, p_confirmar: true }],
+    ['retirar_pedido_rojo', { p_pedido: tarde.pedido }], ['pedido_rojo', { p_pedido: tarde.pedido }], ['estado_de_entrevista', { p_id: b.entrevista }]]) {
+    const { error: desactivada } = await cuentas.ceci.cliente.rpc(funcion, argumentos);
+    assert.equal(desactivada?.code, '42501', `${funcion}: cuenta desactivada`);
+    const { error: sinSesion } = await visitante.rpc(funcion, argumentos);
+    assert.ok(sinSesion, `${funcion}: un visitante no la puede usar`);
+  }
+  for (const interna of [['aplicar_pedido_rojo', { p_pedido: tarde.pedido, p_estado: 'confirmado', p_por: cuentas.ana.id }],
+    ['anular_pedidos', { p_entrevista: b.entrevista, p_por: cuentas.ana.id, p_motivo: 'x' }],
+    ['resolver_pedido_de', { p_entrevista: b.entrevista }]]) { // database/12
+    const { error } = await cuentas.ana.cliente.rpc(...interna);
+    assert.ok(error, `${interna[0]}: nadie la llama directo`);
+    const { error: servidor } = await admin.rpc(...interna);
+    assert.ok(servidor, `${interna[0]}: ni el servidor`);
+  }
+  const { data: historialCeci } = await cuentas.ceci.cliente.from('historial').select('id');
+  assert.deepEqual(historialCeci, [], 'una cuenta desactivada no lee el historial');
+});
+
+test('PYA tanda 10 · en vivo · database/12: "Abrir igual", Salió de quien la hace, no insistir, 3 días, cuenta inactiva', { skip: saltar }, async () => {
+  const { e, f, g, h, i } = await censoConVerdes(DIA_PROTEGER, ['e', 'f', 'g', 'h', 'i']);
+  const horaDe = async (candidato) => fila(await admin.from('candidatos').select('decidido_en').eq('id', candidato).single()).decidido_en;
+  const rojo = async (cuenta, candidato, pedir = false) => fila(await cuentas[cuenta].cliente.rpc('decidir_candidato', {
+    p_candidato: candidato, p_decision: 'no_entrevistar', p_desde: 'entrevistar', p_desde_en: await horaDe(candidato), p_pedir: pedir,
+  }));
+  const abrir = async (cuenta, x, igual = false) => rpcDe(cuenta, 'abrir_entrevista', { p_id: x.entrevista, p_igual: igual });
+  const desdeDeBeto = {};
+  for (const [clave, x] of Object.entries({ e, f, g, i })) desdeDeBeto[clave] = (await abrir('beto', x)).desde;
+
+  // e · Ana la abre con "Abrir igual": queda anotado a quién se le quitó.
+  assert.equal((await abrir('ana', e, true)).resultado, 'ok');
+  const abierta = fila(await admin.from('entrevistas').select('en_curso_por, en_curso_previo_por').eq('id', e.entrevista).single());
+  assert.deepEqual([abierta.en_curso_por, abierta.en_curso_previo_por], [cuentas.ana.id, cuentas.beto.id]);
+  // Ana no la pasa a rojo directo ni marca Salió: es de Beto.
+  assert.deepEqual(await rojo('ana', e.candidato), { resultado: 'en_curso', por: 'TST BETO PRUEBA' });
+  assert.deepEqual(await rpcDe('ana', 'marcar_salio', { p_id: e.entrevista }), { resultado: 'en_curso', por: 'TST BETO PRUEBA' });
+  const enRevision = fila(await cuentas.ana.cliente.rpc('revision_del_censo', { p_fecha: DIA_PROTEGER })).candidatos.find((x) => x.id === e.candidato);
+  assert.equal(enRevision.en_curso, 'TST BETO PRUEBA');
+  const pedido = await rojo('ana', e.candidato, true);
+  assert.deepEqual([pedido.resultado, pedido.para], ['pedido', 'TST BETO PRUEBA']);
+  assert.equal(fila(await admin.from('pedidos_rojo').select('para').eq('id', pedido.pedido).single()).para, cuentas.beto.id);
+  assert.equal((await rojo('ana', e.candidato, true)).para, 'TST BETO PRUEBA', 'CB-24: el mismo pedido, para Beto');
+  // Beto cancela: Ana no se lo vuelve a pedir enseguida.
+  assert.deepEqual(await rpcDe('beto', 'responder_pedido_rojo', { p_pedido: pedido.pedido, p_confirmar: false }), { resultado: 'cancelado' });
+  assert.deepEqual(await rojo('ana', e.candidato, true), { resultado: 'pedido_cancelado', por: 'TST BETO PRUEBA' });
+  // Beto sale del formulario: ya nadie más la está haciendo, y Ana sí la pasa a rojo.
+  fila(await cuentas.beto.cliente.rpc('soltar_entrevista', { p_id: e.entrevista, p_desde: desdeDeBeto.e }));
+  assert.equal(fila(await admin.from('entrevistas').select('en_curso_previo_por').eq('id', e.entrevista).single()).en_curso_previo_por, null);
+  assert.deepEqual(await rojo('ana', e.candidato), { resultado: 'ok' });
+
+  // f · Ana lo pide y Beto, que la está haciendo, la pasa a rojo él mismo: el pedido no siguió por "rojo".
+  const deF = await rojo('ana', f.candidato, true);
+  assert.deepEqual(await rojo('beto', f.candidato), { resultado: 'ok' });
+  assert.deepEqual(await rpcDe('ana', 'pedido_rojo', { p_pedido: deF.pedido }).then((p) => [p.estado, p.motivo]), ['sin_efecto', 'rojo']);
+  assert.equal(fila(await admin.from('candidatos').select('decidido_por').eq('id', f.candidato).single()).decidido_por, cuentas.beto.id);
+
+  // g · A quien pidió le desactivan la cuenta: su pedido no sigue aunque Beto confirme.
+  await crearCuenta('eli');
+  const deEli = await rojo('eli', g.candidato, true);
+  fila(await admin.from('perfiles').update({ activo: false }).eq('id', cuentas.eli.id).select('id'));
+  assert.deepEqual(await rpcDe('beto', 'responder_pedido_rojo', { p_pedido: deEli.pedido, p_confirmar: true }), { resultado: 'sin_efecto' });
+  assert.deepEqual(await rpcDe('ana', 'pedido_rojo', { p_pedido: deEli.pedido }).then((p) => [p.estado, p.motivo]), ['sin_efecto', 'cuenta_inactiva']);
+  assert.equal(fila(await admin.from('candidatos').select('decision').eq('id', g.candidato).single()).decision, 'entrevistar');
+
+  // h · Un Salió de más de 3 días tampoco se cambia en Revisión.
+  assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: h.entrevista }), { resultado: 'ok' });
+  fila(await admin.from('entrevistas').update({ salio_en: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() }).eq('id', h.entrevista).select('id'));
+  assert.deepEqual(await rojo('ana', h.candidato), { resultado: 'salio_bloqueado' });
+  const bloqueada = fila(await cuentas.ana.cliente.rpc('revision_del_censo', { p_fecha: DIA_PROTEGER })).candidatos.find((x) => x.id === h.candidato);
+  assert.equal(bloqueada.salio_bloqueado, true);
+  assert.equal(fila(await admin.from('entrevistas').select('estado').eq('id', h.entrevista).single()).estado, 'salio');
+
+  // i · Un pedido vencido pasa en cuanto Beto intenta guardar (sin esperar a que alguien mire), con su hora.
+  const deI = await rojo('ana', i.candidato, true);
+  const vencio = new Date(Date.now() - 5000).toISOString();
+  fila(await admin.from('pedidos_rojo').update({ vence_en: vencio }).eq('id', deI.pedido).select('id'));
+  assert.deepEqual(fila(await guardarComo('beto', i.entrevista)), { resultado: 'no_existe' });
+  const decididoI = fila(await admin.from('candidatos').select('decidido_por, decidido_en').eq('id', i.candidato).single());
+  assert.deepEqual([decididoI.decidido_por, Date.parse(decididoI.decidido_en)], [cuentas.ana.id, Date.parse(vencio)]);
+});
+
 test('CL-03 · en vivo · al cerrar las sesiones de alguien, sale al instante (no una hora después)', { skip: saltar }, async () => {
   fila(await admin.rpc('cerrar_sesiones', { p_usuario: cuentas.ana.id }));
   // Su token todavía no ha vencido, pero la base ya no la reconoce como cuenta activa.
@@ -840,6 +1077,13 @@ test('base · en vivo · la limpieza borra lo de las pruebas automáticas y NO t
 
   await limpiar();
 
+  // RN-14 · También su historial y sus pedidos de rojo (si no, no se podrían borrar sus cuentas).
+  for (const tabla of ['historial', 'pedidos_rojo']) {
+    const columna = tabla === 'historial' ? 'por' : 'pedido_por';
+    const { count } = await admin.from(tabla).select('*', { count: 'exact', head: true }).in(columna, [cuentas.ana.id, cuentas.beto.id]);
+    assert.equal(count, 0, `${tabla}: lo de las pruebas se borró`);
+  }
+
   // Exactamente lo que crearon las pruebas automáticas ya no existe…
   for (const [tabla, registro] of [['entrevistas', creado.entrevista], ['candidatos', creado.candidato],
     ['censos', creado.censo], ['estancias', creado.estancia]]) {
@@ -848,7 +1092,7 @@ test('base · en vivo · la limpieza borra lo de las pruebas automáticas y NO t
   }
   const { count: cuentasTst } = await admin.from('perfiles').select('*', { count: 'exact', head: true }).like('correo', 'tst-%@prueba.test');
   assert.equal(cuentasTst, 0, 'no quedan cuentas tst-');
-  for (const fecha of ['1999-03-01', '2000-03-02', PRIMER_DIA, SEGUNDO_DIA, DIA_DEL_ROJO, DIA_SIGUIENTE, DIA_UNO, DIA_DOS, DIA_FORMULARIO]) { // los censos de las pruebas de HU-04 a HU-09
+  for (const fecha of ['1999-03-01', '2000-03-02', PRIMER_DIA, SEGUNDO_DIA, DIA_DEL_ROJO, DIA_SIGUIENTE, DIA_UNO, DIA_DOS, DIA_FORMULARIO, DIA_SALIO, DIA_PEDIDO, DIA_PROTEGER]) { // los censos de las pruebas de HU-04 a HU-10 y de database/12
     const { count } = await admin.from('censos').select('*', { count: 'exact', head: true }).eq('fecha', fecha);
     assert.equal(count, 0, `el censo de prueba del ${fecha} se borró`);
   }

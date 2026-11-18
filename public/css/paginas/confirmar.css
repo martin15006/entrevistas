@@ -1,0 +1,20 @@
+/*
+  PANTALLA · Confirmar (HU-10, sin JavaScript): la pregunta antes de marcar "Salió" o deshacerlo.
+  Solo clases de views/confirmar.ejs (CL-12). Provisional hasta el pase de diseño (RNF-12).
+*/
+
+.confirmar {
+  display: grid;
+  gap: 1rem;
+  max-width: 32rem;
+  padding: 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.confirmar__pregunta {
+  margin: 0;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere; /* un nombre largo no estira la página de lado (CL-07) */
+}

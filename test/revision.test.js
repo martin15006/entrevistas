@@ -170,3 +170,22 @@ test('HU-07.1 · el recordatorio es solo para "Por revisar", y sin nombre no se 
   assert.equal(sinNombre.avisoRojo, 'El 08/11/2026 se marcó como NO entrevistar (por otra persona).');
   assert.equal(fechaMala.avisoRojo, null);
 });
+
+test('HU-06.6 · HU-06.7 · "En curso · [nombre]" y el pedido: el mío se puede retirar; el de otra persona, no', () => {
+  const { verPedido, verCandidato } = require('../lib/revision');
+  const mio = verPedido({ id: 9, mio: true, para: 'BETO PRUEBA', por: 'ANA PRUEBA', vence_en: '2026-11-12T15:03:00Z' });
+  assert.deepEqual(mio, {
+    id: 9, mio: true, retirar: '/pedidos/9/retirar', estadoHref: '/pedidos/9',
+    texto: 'Le avisamos a BETO PRUEBA. Si no responde a las 10:03, pasa a «No entrevistar».',
+  });
+  const deOtro = verPedido({ id: 9, mio: false, para: 'BETO PRUEBA', por: 'ANA PRUEBA', vence_en: '2026-11-12T15:03:00Z' });
+  assert.deepEqual(deOtro, {
+    id: 9, mio: false, retirar: null, estadoHref: null,
+    texto: 'ANA PRUEBA pidió pasarlo a «No entrevistar». Si no responden a las 10:03, pasa solo.',
+  });
+  assert.equal(verPedido(null), null);
+  assert.equal(verPedido({ id: -1 }), null);
+  const c = verCandidato({ id: 1, piso: 'UCI', dias: 0, decision: 'entrevistar', en_curso: 'BETO PRUEBA' }, '2026-11-12');
+  assert.equal(c.enCurso, 'En curso · BETO PRUEBA');
+  assert.equal(verCandidato({ id: 1, piso: 'UCI', dias: 0, decision: 'entrevistar' }, '2026-11-12').enCurso, null);
+});

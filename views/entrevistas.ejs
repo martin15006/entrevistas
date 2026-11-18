@@ -1,6 +1,8 @@
 <%#
   HU-08 · Las entrevistas por estado. Recibe: vista (lo que arma lib/entrevistas.js) y cuenta.
   Las pestañas son enlaces normales (funcionan sin JavaScript). CL-05: todo escapado.
+  HU-10 · "Salió" y "Deshacer" son enlaces: sin JavaScript llevan a una página que pregunta; con
+  JavaScript (public/js/dialogo.js) preguntan aquí mismo (RNF-11).
 -%>
 <% const v = locals.vista; -%>
 <%- include('partes/arriba', { titulo: 'Entrevistas', pagina: 'entrevistas', estilos: ['entrevistas'] }) %>
@@ -8,9 +10,9 @@
       <h1 id="titulo-entrevistas">Entrevistas</h1>
       <p class="entrevistas__saludo">Hola, <%= locals.cuenta && locals.cuenta.nombre %>.</p>
 
-      <% if (v.guardada) { %>
-        <%# HU-09.4 · Se vuelve aquí después de guardar una entrevista. %>
-        <p class="aviso aviso--exito" role="status"><%= v.guardada %></p>
+      <% if (v.exito) { %>
+        <%# HU-09.4 · HU-10 · HU-06.7 · Lo que acaba de pasar (guardada, salió, volvió, pasó a rojo). %>
+        <p class="aviso aviso--exito" role="status"><%= v.exito %></p>
       <% } %>
 
       <% if (v.avisoCensoDeHoy) { %>
@@ -56,7 +58,7 @@
           <h2 class="grupo__titulo"><%= grupo.titulo %></h2>
           <ul class="lista-entrevistas">
             <% for (const e of grupo.candidatos) { %>
-              <li>
+              <li class="lista-entrevistas__item">
                 <% if (v.pestana === 'pendientes') { %>
                   <%# HU-08.5 · Se toca la fila entera para abrir su formulario (HU-09). %>
                   <a class="fila-entrevista" href="<%= e.href %>">
@@ -66,13 +68,24 @@
                     <% if (e.desde) { %><span class="fila-entrevista__desde"><%= e.desde %></span><% } %>
                     <% if (e.enCurso) { %><span class="fila-entrevista__en-curso"><%= e.enCurso %></span><% } %>
                   </a>
+                  <%# HU-10.1 · "Salió", con la pregunta antes. %>
+                  <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.salio.href %>" data-confirmar
+                     data-accion="<%= e.salio.accion %>" data-pregunta="<%= e.salio.pregunta %>" data-si="<%= e.salio.si %>"
+                     data-no="<%= e.salio.no %>" data-conexion="<%= v.conexion %>">Salió</a>
                 <% } else { %>
                   <div class="fila-entrevista fila-entrevista--cerrada">
                     <span class="fila-entrevista__cama"><%= e.cama %></span>
                     <span class="fila-entrevista__nombre"><%= e.nombre %></span>
                     <span class="fila-entrevista__detalle"><%= e.cedula %></span>
                     <% if (e.quien) { %><span class="fila-entrevista__quien"><%= e.quien %></span><% } %>
+                    <% if (e.bloqueado) { %><span class="fila-entrevista__bloqueado"><%= e.bloqueado %></span><% } %>
                   </div>
+                  <% if (e.deshacer) { %>
+                    <%# HU-10.2 · "Deshacer", con la pregunta antes (hasta 3 días después de marcar Salió). %>
+                    <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.deshacer.href %>" data-confirmar
+                       data-accion="<%= e.deshacer.accion %>" data-pregunta="<%= e.deshacer.pregunta %>" data-si="<%= e.deshacer.si %>"
+                       data-no="<%= e.deshacer.no %>" data-conexion="<%= v.conexion %>">Deshacer</a>
+                  <% } %>
                 <% } %>
               </li>
             <% } %>
@@ -80,4 +93,5 @@
         </section>
       <% } %>
     </section>
-<%- include('partes/abajo') %>
+    <%- include('partes/dialogo') %>
+<%- include('partes/abajo', { scripts: ['/js/dialogo.js'] }) %>

@@ -102,3 +102,28 @@ a.fila-entrevista:hover {
 .fila-entrevista__en-curso {
   border-left: 4px solid var(--acento);
 }
+
+/* HU-10 · Cada fila con su acción ("Salió" o "Deshacer") al lado; en el celular, debajo. */
+.lista-entrevistas__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@media (min-width: 30rem) {
+  .lista-entrevistas__item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.fila-entrevista__accion[aria-disabled="true"] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* HU-10.2 · Pasados 3 días ya no se puede deshacer. */
+.fila-entrevista__bloqueado {
+  color: var(--texto-suave);
+  font-size: 0.9375rem;
+}
