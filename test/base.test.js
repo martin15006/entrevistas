@@ -720,3 +720,30 @@ test('HU-14.5 · ver_entrevista trae quién marcó Salió y cuándo, y sigue sol
   assert.match(ver, /'puede_corregir', i\.estado = 'entrevistado' and public\.se_puede_corregir\(i\.entrevistado_en\)/);
   assert.ok(SQL14.includes('grant execute on function public.ver_entrevista(bigint) to authenticated;'));
 });
+
+// --- 15-buscar-entrevistas.sql (HU-13, tanda 13, enmienda 10). En vivo: test-vivo/. ---
+
+test('HU-13 · CB-15 · enmienda 10 · buscar_entrevistas solo lee, sin LIKE (los comodines son texto), 50 y si hay más', () => {
+  const SQL15 = leer('database', '15-buscar-entrevistas.sql').split('\n').map((l) => l.replace(/--.*$/, '')).join('\n');
+  const buscar = /create or replace function public\.buscar_entrevistas\([\s\S]*?\$\$;/.exec(SQL15)?.[0] ?? '';
+  assert.ok(buscar, 'la función existe');
+  assert.match(buscar, /security invoker/);
+  assert.match(buscar, /set search_path = ''/);
+  assert.match(buscar, /begin\s+if not \(select public\.es_cuenta_activa\(\)\) then/, 'lo primero: la cuenta activa');
+  assert.doesNotMatch(buscar, /security definer|insert |update |delete /, 'solo lee');
+  // CB-15 · Nada que interprete "%" o "_": ni LIKE, ni ILIKE, ni SIMILAR TO, ni expresiones regulares.
+  assert.doesNotMatch(buscar, /\blike\b|\bilike\b|similar to|~|regexp_/i);
+  // HU-13.1 · Basta 1 carácter de cédula (lo escrito ya tiene 3: "1.2" busca las que empiezan por 12; PYA tanda 13).
+  assert.match(buscar, /\(char_length\(p_cedula\) >= 1 and starts_with\(e\.cedula, p_cedula\)\)\s+or strpos\(e\.nombre_busqueda, p_texto\) > 0/);
+  // HU-13.4 · Al menos 3 (y hasta 100), también en la base.
+  assert.match(buscar, /if char_length\(coalesce\(p_texto, ''\)\) < 3 or char_length\(p_texto\) > 100\s+or char_length\(coalesce\(p_cedula, ''\)\) > 100 then/);
+  // HU-13.2 · Del censo más reciente al más antiguo. Enmienda 10 · 51 para saber si hay más; se devuelven 50.
+  assert.match(buscar, /order by z\.fecha desc, i\.id desc\s+limit 51/);
+  assert.match(buscar, /order by r\.fecha desc, r\.id desc\)/);
+  assert.match(buscar, /where n <= 50\)/);
+  assert.match(buscar, /'hay_mas', jsonb_array_length\(v_filas\) > 50/);
+  // CL-02 · Solo lo que muestra la pantalla.
+  assert.match(buscar, /'id', r\.id, 'estado', r\.estado, 'nombre', r\.nombre, 'cedula', r\.cedula,\s+'piso', r\.piso, 'cama', r\.cama, 'censo_fecha', r\.fecha/);
+  assert.ok(SQL15.includes('revoke execute on function public.buscar_entrevistas(text, text) from public, anon;'));
+  assert.ok(SQL15.includes('grant execute on function public.buscar_entrevistas(text, text) to authenticated;'));
+});

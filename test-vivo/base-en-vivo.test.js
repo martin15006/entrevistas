@@ -12,6 +12,9 @@ const crypto = require('node:crypto');
 const { createClient } = require('@supabase/supabase-js');
 const { esDesarrollo } = require('../scripts/sesion-de-prueba');
 const { hoyBogota } = require('../lib/fechas');
+const { normalizar } = require('../lib/reglas');
+const { crearDatos } = require('../lib/datos');
+const { leerBusqueda } = require('../lib/buscar');
 
 const URL_SUPABASE = (process.env.SUPABASE_URL ?? '').trim();
 const PUBLICABLE = (process.env.SUPABASE_PUBLISHABLE_KEY ?? '').trim();
@@ -1063,6 +1066,153 @@ test('HU-11 · RN-14 · en vivo · corregir: solo una hecha, "corregida por", hi
   assert.ok(sinSesion, 'un visitante no la puede usar');
 });
 
+// --- HU-13 · Buscar (database/15, tanda 13, enmienda 10) ---
+
+const DIA_BUSCAR_VIEJO = '1999-09-05';
+const DIA_BUSCAR_NUEVO = '1999-09-06';
+const DIA_DOS_MIL = '1999-09-07'; // RNF-02
+
+/**
+ * Un censo inventado con pacientes de esos nombres (el nombre_busqueda con el MISMO normalizar que usa
+ * la app al subir el censo), todos en verde por Ana. Devuelve { nombre → { entrevista, cedula } }.
+ */
+async function censoConNombres(fecha, nombres) {
+  const filas = nombres.map((nombre, i) => ({
+    cedula: cedulaInventada(), fecha_ingreso: fecha, nombre, nombre_busqueda: normalizar(nombre),
+    piso: 'UCI', cama: `${i + 2} (Hombre)`, dias: 0, orden: i + 2,
+  }));
+  fila(await cuentas.ana.cliente.rpc('guardar_censo', { p_fecha: fecha, p_filas: filas }));
+  const candidatos = fila(await cuentas.ana.cliente.rpc('revision_del_censo', { p_fecha: fecha })).candidatos;
+  const ids = {};
+  for (const f of filas) {
+    const c = candidatos.find((x) => x.cedula === f.cedula);
+    assert.deepEqual(await decidirComo('ana', c.id, 'entrevistar'), { resultado: 'ok' });
+    ids[f.nombre] = { entrevista: fila(await admin.from('entrevistas').select('id').eq('candidato_id', c.id).single()).id, cedula: f.cedula };
+  }
+  return ids;
+}
+
+/** Busca como la pantalla (lib/buscar.js prepara lo escrito) y devuelve solo los ids, en su orden. */
+async function buscarComo(cuenta, escrito) {
+  const b = leerBusqueda(escrito);
+  return fila(await cuentas[cuenta].cliente.rpc('buscar_entrevistas', { p_texto: b.nombre, p_cedula: b.cedula }));
+}
+
+test('HU-13.1 · HU-13.2 · CB-15 · en vivo · buscar_entrevistas: cédula por inicio, nombre sin tildes ni ñ, comodines como texto', { skip: saltar }, async () => {
+  // El código de esta corrida va pegado a "TST": así cada búsqueda encuentra solo a estos pacientes.
+  const s = sufijo.toUpperCase();
+  const viejo = await censoConNombres(DIA_BUSCAR_VIEJO, [`TST ${s} PEÑA ÁLVAREZ`, `TST ${s} CIEN 100%_X`, `TST ${s} O'NEIL`]);
+  const nuevo = await censoConNombres(DIA_BUSCAR_NUEVO, [`TST ${s} PEÑA BRAVO`]);
+  const alvarez = viejo[`TST ${s} PEÑA ÁLVAREZ`];
+  const cien = viejo[`TST ${s} CIEN 100%_X`];
+  const oneil = viejo[`TST ${s} O'NEIL`];
+  const bravo = nuevo[`TST ${s} PEÑA BRAVO`];
+  const mios = new Set([alvarez, cien, oneil, bravo].map((x) => x.entrevista));
+  const ids = (r) => r.filas.map((f) => f.id).filter((id) => mios.has(id));
+
+  // HU-13.1 · El nombre, sin importar mayúsculas, tildes ni la ñ; HU-13.2 · del censo más reciente al más antiguo.
+  for (const escrito of [`${s} peña`, `${s} PENA`, `${s.toLowerCase()} Peña`]) {
+    assert.deepEqual(ids(await buscarComo('beto', escrito)), [bravo.entrevista, alvarez.entrevista], escrito);
+  }
+  assert.deepEqual(ids(await buscarComo('beto', `${s} pena alvarez`)), [alvarez.entrevista], 'ÁLVAREZ con "alvarez"');
+  // Cada resultado trae justo lo que muestra la pantalla, nada más (CL-02).
+  const unaFila = (await buscarComo('beto', `${s} peña bravo`)).filas.find((f) => f.id === bravo.entrevista);
+  assert.deepEqual(unaFila, {
+    id: bravo.entrevista, estado: 'pendiente', nombre: `TST ${s} PEÑA BRAVO`, cedula: bravo.cedula,
+    piso: 'UCI', cama: '2 (Hombre)', censo_fecha: DIA_BUSCAR_NUEVO,
+  });
+
+  // HU-13.1 · La cédula por su inicio (también con puntos y espacios, que lib/buscar.js quita); por el medio, no.
+  const conPuntos = `${alvarez.cedula.slice(0, 3)}.${alvarez.cedula.slice(3, 6)} ${alvarez.cedula.slice(6)}`;
+  assert.ok(ids(await buscarComo('beto', conPuntos)).includes(alvarez.entrevista), 'la cédula entera, con puntos y espacios');
+  assert.ok(ids(await buscarComo('beto', alvarez.cedula.slice(0, 8))).includes(alvarez.entrevista), 'el inicio de la cédula');
+  assert.ok(!ids(await buscarComo('beto', alvarez.cedula.slice(3))).includes(alvarez.entrevista), 'el medio de la cédula no');
+
+  // CB-15 · "%", "_" y las comillas son texto normal: no comodines ni errores.
+  // Con LIKE, "%%%" y "___" encontrarían a todos: aquí no encuentran a ninguno.
+  assert.deepEqual(ids(await buscarComo('beto', `${s} cien 100%_x`)), [cien.entrevista], '"%" y "_" tal cual');
+  assert.deepEqual(ids(await buscarComo('beto', '%%%')), [], '"%%%" no es "cualquier cosa"');
+  assert.deepEqual(ids(await buscarComo('beto', '___')), [], '"___" tampoco');
+  assert.deepEqual(ids(await buscarComo('beto', `${s} o'neil`)), [oneil.entrevista], 'la comilla');
+  assert.deepEqual(ids(await buscarComo('beto', `'; select ${s} --`)), [], 'lo raro se busca como texto, sin errores');
+
+  // HU-13.1 · En cualquier estado.
+  assert.deepEqual(await rpcDe('ana', 'marcar_salio', { p_id: alvarez.entrevista }), { resultado: 'ok' });
+  assert.equal((await buscarComo('beto', `${s} pena alvarez`)).filas.find((f) => f.id === alvarez.entrevista)?.estado, 'salio');
+
+  // HU-13.4 en la base: al menos 3 (N-1 = 2 se rechaza, N = 3 se acepta) y hasta 100.
+  const { error: corto } = await cuentas.beto.cliente.rpc('buscar_entrevistas', { p_texto: 'ab', p_cedula: 'AB' });
+  assert.equal(corto?.code, '22023');
+  fila(await cuentas.beto.cliente.rpc('buscar_entrevistas', { p_texto: 'abc', p_cedula: 'ABC' }));
+  const { error: largo } = await cuentas.beto.cliente.rpc('buscar_entrevistas', { p_texto: 'a'.repeat(101), p_cedula: '' });
+  assert.equal(largo?.code, '22023');
+  // CL-03 · Ni una cuenta desactivada ni un visitante.
+  const { error: desactivada } = await cuentas.ceci.cliente.rpc('buscar_entrevistas', { p_texto: 'pena', p_cedula: '' });
+  assert.equal(desactivada?.code, '42501');
+  const { error: sinSesion } = await createClient(URL_SUPABASE, PUBLICABLE, SIN_GUARDAR).rpc('buscar_entrevistas', { p_texto: 'pena', p_cedula: '' });
+  assert.ok(sinSesion, 'un visitante no la puede usar');
+});
+
+test('RNF-02 · enmienda 10 · en vivo · con 2.000 entrevistas inventadas, buscar responde en menos de 2 segundos (y el tope de 50)', { skip: saltar }, async () => {
+  const s = sufijo.toUpperCase();
+  const base = crypto.randomInt(10_000_000, 89_000_000); // 2.000 cédulas seguidas: ninguna se repite
+  // Para el tope justo en el límite (PYA tanda 13): 51 se llaman "UNO n" y 50 "DOS n"; las demás, solo "n".
+  const nombreDe = (i) => `TST MIL ${s} ${i < 51 ? 'UNO ' : i < 101 ? 'DOS ' : ''}${i + 1}`;
+  const filas = Array.from({ length: 2000 }, (_, i) => ({
+    cedula: `99${base + i}`, fecha_ingreso: DIA_DOS_MIL, nombre: nombreDe(i),
+    nombre_busqueda: normalizar(nombreDe(i)), piso: 'UCI', cama: `${i + 1}`, dias: 0, orden: i + 1,
+  }));
+  fila(await cuentas.ana.cliente.rpc('guardar_censo', { p_fecha: DIA_DOS_MIL, p_filas: filas }));
+  const candidatos = fila(await cuentas.ana.cliente.rpc('revision_del_censo', { p_fecha: DIA_DOS_MIL })).candidatos;
+  assert.equal(candidatos.length, 2000);
+  for (let i = 0; i < candidatos.length; i += 25) { // de a 25 a la vez, para no tardar minutos
+    await Promise.all(candidatos.slice(i, i + 25).map((c) => decidirComo('ana', c.id, 'entrevistar')));
+  }
+  const censo = fila(await admin.from('censos').select('id').eq('fecha', DIA_DOS_MIL).single());
+  const { count } = await admin.from('candidatos').select('id', { count: 'exact', head: true })
+    .eq('censo_id', censo.id).eq('decision', 'entrevistar');
+  assert.equal(count, 2000, 'las 2.000 en verde (cada verde crea su entrevista)');
+
+  // Como la pantalla: lib/datos.js (aplica los pedidos vencidos y busca) con lo que prepara lib/buscar.js.
+  const datos = crearDatos(cuentas.beto.cliente);
+  const medir = async (escrito) => {
+    const b = leerBusqueda(escrito);
+    const inicio = performance.now();
+    const resultado = await datos.buscarEntrevistas(b.nombre, b.cedula);
+    return { resultado, ms: performance.now() - inicio };
+  };
+  // Enmienda 10 · Las 2.000 coinciden: llegan 50 y "hay más".
+  const todas = await medir(`tst mil ${s}`);
+  assert.equal(todas.resultado.filas.length, 50);
+  assert.equal(todas.resultado.hay_mas, true);
+  // El límite exacto en la base: 51 → 50 y "hay más"; 50 → 50 sin "hay más" (N+1 y N).
+  const cincuentaYUna = await medir(`${s} uno`);
+  assert.deepEqual([cincuentaYUna.resultado.filas.length, cincuentaYUna.resultado.hay_mas], [50, true], '51 coincidencias');
+  const cincuenta = await medir(`${s} dos`);
+  assert.deepEqual([cincuenta.resultado.filas.length, cincuenta.resultado.hay_mas], [50, false], '50 coincidencias');
+  // Con exactamente 1 coincidencia (el nombre entero), "hay más" es false.
+  const una = await medir(`tst mil ${s} 1234`);
+  assert.deepEqual([una.resultado.filas.length, una.resultado.hay_mas], [1, false]);
+  const cedula = await medir(`99${base + 1999}`);
+  assert.equal(cedula.resultado.filas.length, 1);
+  // HU-13.1 · "9 9" son 3 caracteres: busca las cédulas que empiezan por 99 (PYA tanda 13: antes no).
+  const nueveNueve = await medir('9 9');
+  assert.deepEqual([nueveNueve.resultado.filas.length, nueveNueve.resultado.hay_mas], [50, true], 'las 2.000 empiezan por 99');
+  const ninguna = await medir(`no existe ${s}`); // recorre todo sin encontrar nada
+  assert.deepEqual(ninguna.resultado.filas, []);
+  // RNF-02 dice también "las listas": Pendientes con las 2.000 a la vez (el peor caso de HU-08).
+  const inicioLista = performance.now();
+  const lista = await datos.entrevistasDelDia(null);
+  const pendientes = { ms: performance.now() - inicioLista };
+  assert.ok(lista.pendientes.length >= 2000, 'las 2.000 están en Pendientes');
+  const tiempos = { todas, cincuentaYUna, cincuenta, una, cedula, nueveNueve, ninguna, pendientes };
+  for (const [nombre, { ms }] of Object.entries(tiempos)) {
+    assert.ok(ms < 2000, `RNF-02 · "${nombre}" tardó ${Math.round(ms)} ms (máximo 2.000)`);
+  }
+  // Para el diario: cuánto tarda de verdad (no se muestran datos, solo tiempos).
+  console.log(`RNF-02 · buscar con 2.000 entrevistas: ${Object.entries(tiempos).map(([n, { ms }]) => `${n} ${Math.round(ms)} ms`).join(' · ')}`);
+});
+
 test('CL-03 · en vivo · al cerrar las sesiones de alguien, sale al instante (no una hora después)', { skip: saltar }, async () => {
   fila(await admin.rpc('cerrar_sesiones', { p_usuario: cuentas.ana.id }));
   // Su token todavía no ha vencido, pero la base ya no la reconoce como cuenta activa.
@@ -1182,7 +1332,7 @@ test('base · en vivo · la limpieza borra lo de las pruebas automáticas y NO t
   }
   const { count: cuentasTst } = await admin.from('perfiles').select('*', { count: 'exact', head: true }).like('correo', 'tst-%@prueba.test');
   assert.equal(cuentasTst, 0, 'no quedan cuentas tst-');
-  for (const fecha of ['1999-03-01', '2000-03-02', PRIMER_DIA, SEGUNDO_DIA, DIA_DEL_ROJO, DIA_SIGUIENTE, DIA_UNO, DIA_DOS, DIA_FORMULARIO, DIA_SALIO, DIA_PEDIDO, DIA_PROTEGER, DIA_CORREGIR]) { // los censos de las pruebas de HU-04 a HU-11
+  for (const fecha of ['1999-03-01', '2000-03-02', PRIMER_DIA, SEGUNDO_DIA, DIA_DEL_ROJO, DIA_SIGUIENTE, DIA_UNO, DIA_DOS, DIA_FORMULARIO, DIA_SALIO, DIA_PEDIDO, DIA_PROTEGER, DIA_CORREGIR, DIA_BUSCAR_VIEJO, DIA_BUSCAR_NUEVO, DIA_DOS_MIL]) { // los censos de las pruebas de HU-04 a HU-13
     const { count } = await admin.from('censos').select('*', { count: 'exact', head: true }).eq('fecha', fecha);
     assert.equal(count, 0, `el censo de prueba del ${fecha} se borró`);
   }

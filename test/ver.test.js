@@ -73,3 +73,12 @@ test('HU-14 · "Corregir" solo si todavía se puede, y "Volver" a la pestaña y 
   assert.equal(armarVista(hecha(), { desde: 'entrevistados', dia: 'no' }).volver, '/entrevistas?pestana=entrevistados');
   assert.equal(armarVista(hecha(), { desde: 'otra', dia: '2026-11-15' }).volver, '/entrevistas?pestana=entrevistados&dia=2026-11-12', 'lo demás no se usa');
 });
+
+test('HU-13.2 · desde Buscar, "Volver" regresa a la búsqueda con su sobre (si tiene la forma de uno)', () => {
+  const sobre = 'A'.repeat(39) + '_-b';
+  assert.equal(armarVista(hecha(), { desde: 'buscar', b: sobre }).volver, `/buscar?b=${sobre}`);
+  for (const raro of [undefined, '', 'corto', '<script>', `${sobre}&x=1`, 'A'.repeat(801), ['x']]) {
+    assert.equal(armarVista(hecha(), { desde: 'buscar', b: raro }).volver, '/buscar', String(raro).slice(0, 12));
+  }
+  assert.equal(armarVista(hecha(), { desde: 'entrevistados', dia: '2026-11-15', b: sobre }).volver, '/entrevistas?pestana=entrevistados&dia=2026-11-15', 'el sobre solo cuenta desde Buscar');
+});

@@ -126,6 +126,12 @@ function crearNavegador(base) {
       cuerpo: archivo,
       cabeceras: { 'content-type': 'application/octet-stream', 'x-csrf-token': token, accept: 'application/json', ...cabeceras },
     }),
+    /** Como public/js/buscar.js: un objeto en JSON, con el token en la cabecera, pidiendo JSON. */
+    enviarJson: (ruta, objeto, cabeceras = {}) => pedir(ruta, {
+      method: 'POST',
+      cuerpo: JSON.stringify(objeto),
+      cabeceras: { 'content-type': 'application/json', 'x-csrf-token': token, accept: 'application/json', ...cabeceras },
+    }),
     cookies,
     get token() { return token; },
   };

@@ -6,7 +6,7 @@
 //   candidatos nuevos sin tocar la decisión de los que ya estaban;
 // - revision_del_censo() y decidir_candidato() (database/06 y 11): la misma regla de "Por revisar"
 //   (decidido aquí, con entrevista, o decidido en un censo posterior) y las mismas respuestas;
-// - el formulario (10), el pedido de rojo, Salió y Deshacer (11 y 12) y corregir (13), con el mismo reloj de las pruebas.
+// - el formulario (10), el pedido de rojo, Salió y Deshacer (11 y 12), corregir (13) y buscar (15), con el mismo reloj de las pruebas.
 // Lo de verdad se prueba en vivo (test-vivo/), contra el SQL real.
 
 const { crearDatos } = require('../../lib/datos');
@@ -39,6 +39,7 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
     soltadasTodas: [], // cada soltarMisEntrevistas: quién
     guardados: [], // cada guardarEntrevista: { id, datos }
     correcciones: [], // cada corregirEntrevista: { id, datos, version } (HU-11)
+    busquedas: [], // cada buscarEntrevistas: { nombre, cedula } (HU-13)
     hoyDeLaBase: null, // para simular que el reloj de la base va en otro día que el del servidor
     // HU-06.7 (database/11 y 12) · id → { id, entrevistaId, candidatoId, pedidoPor, para, venceEn (ms), estado,
     // respondidoPor, respondidoEn (ms), motivo }
@@ -294,6 +295,31 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
           salio_por: await nombreDe(e.salioPor), salio_en: e.salioEn ?? null,
           puede_corregir: e.estado === 'entrevistado' && sePuedeCorregir(e.entrevistadoEn),
           pedido: pedido ? { id: pedido.id, vence_en: vence(pedido), para_mi: pedido.para === quien, por: await nombreDe(pedido.pedidoPor) } : null,
+        };
+      },
+
+      // --- HU-13 · Como buscar_entrevistas (database/15): la cédula por inicio o el nombre normalizado por
+      // contenido, sin comodines (CB-15), del censo más reciente al más antiguo (y después por id); las 50
+      // primeras y si hay más (enmienda 10). Lo de verdad se prueba en vivo. ---
+
+      async buscarEntrevistas(nombre, cedula) {
+        resolver();
+        base.busquedas.push({ nombre, cedula });
+        const largo = (texto) => [...texto].length;
+        if (typeof nombre !== 'string' || typeof cedula !== 'string' || largo(nombre) < 3 || largo(nombre) > 100 || largo(cedula) > 100) {
+          throw Object.assign(new Error('Búsqueda no válida'), { code: '22023' });
+        }
+        const todas = [...base.entrevistas.values()].map((e) => ({ e, ...buscar(e.candidatoId) }))
+          .filter(({ candidato: c }) => (largo(cedula) >= 1 && String(c.cedula).startsWith(cedula))
+            || String(c.nombre_busqueda ?? '').includes(nombre))
+          .sort((a, b) => (a.censo.fecha === b.censo.fecha ? b.e.id - a.e.id : (a.censo.fecha < b.censo.fecha ? 1 : -1)));
+        return {
+          filas: todas.slice(0, 50).map(({ e, candidato: c, censo: z }) => ({
+            id: e.id, estado: e.estado, nombre: c.nombre, cedula: c.cedula, censo_fecha: z.fecha,
+            // Como coalesce(piso_actual, piso) en la base: la cama de ahora si HU-12 la cambió (PYA tanda 13).
+            piso: e.pisoActual ?? c.piso, cama: e.camaActual ?? c.cama,
+          })),
+          hay_mas: todas.length > 50,
         };
       },
 
