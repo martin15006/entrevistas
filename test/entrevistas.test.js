@@ -124,3 +124,16 @@ test('base · lo vacío tiene su aviso: sin pendientes, sin hechas y sin salidas
   assert.equal(armar(null).mensaje, 'No hay entrevistas pendientes.');
   assert.equal(armar(null, { pestana: 'salieron' }).dia.fecha, HOY, 'el día es hoy');
 });
+
+test('HU-11.1 · enmienda 9 · cada Entrevistado tiene "Corregir" mientras la base diga que se puede; después, el aviso', () => {
+  const vista = armar(resultado({
+    entrevistados: [hecha(7, 'UCI', { puede_corregir: true }), hecha(8, 'UCI', { puede_corregir: false }), hecha(9, 'UCI')],
+  }), { pestana: 'entrevistados' });
+  const [siete, ocho, nueve] = vista.grupos[0].candidatos;
+  assert.deepEqual([siete.corregir, siete.bloqueado], ['/entrevistas/7/corregir', null]);
+  assert.deepEqual([ocho.corregir, ocho.bloqueado], [null, 'Ya no se puede corregir.']);
+  assert.deepEqual([nueve.corregir, nueve.bloqueado], [null, 'Ya no se puede corregir.'], 'si la base no lo dice, no se puede');
+  // En Salieron no hay "Corregir".
+  const salieron = armar(resultado({ salieron: [hecha(10, 'UCI', { puede_deshacer: true, puede_corregir: true })] }), { pestana: 'salieron' });
+  assert.equal(salieron.grupos[0].candidatos[0].corregir, undefined);
+});

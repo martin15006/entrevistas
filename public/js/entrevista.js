@@ -9,6 +9,7 @@
 // - CB-12: el contador del relato. CB-14: "No sabe" borra la placa y la bloquea.
 // - HU-09.8: con cambios sin guardar, salir por "Volver" o por el menú pregunta dentro de la página (RNF-11).
 // - Guardar con fetch (CB-01, CB-02, CB-17, CB-24): si algo falla, todo lo escrito sigue aquí.
+// - HU-11 · Al corregir (data-modo="corregir") se usa lo mismo, sin "En curso" ni pedido de rojo.
 // Sin JavaScript, el formulario igual funciona (el servidor recarga la página).
 // Todo el texto se pone con textContent, nunca como HTML (CL-05).
 
@@ -18,6 +19,8 @@
 
   const id = formulario.dataset.id;
   const igual = formulario.dataset.igual === '1';
+  // HU-11 · Al corregir una hecha no hay "En curso" ni pedido de rojo: solo guardar (y avisar si se sale).
+  const corrigiendo = formulario.dataset.modo === 'corregir';
   const textoConexion = formulario.dataset.mensajeConexion || '';
   let csrf = document.body.dataset.csrf || '';
   const aviso = document.getElementById('aviso-entrevista');
@@ -43,8 +46,8 @@
   // De public/js/dialogo.js (se carga antes): sin él, a ningún lado que no sea Entrevistas.
   const mismoSitio = (direccion) => window.mismoSitio?.(direccion) === true;
 
-  // --- RN-13 · "En curso" ---
-  (async () => {
+  // --- RN-13 · "En curso" (solo al llenarla) ---
+  if (!corrigiendo) (async () => {
     try {
       const respuesta = await fetch(ruta('abrir'), {
         method: 'POST',
@@ -251,8 +254,10 @@
       // Sin conexión un momento: se vuelve a preguntar.
     }
   }
-  mirarPedido();
-  setInterval(mirarPedido, CADA);
+  if (!corrigiendo) {
+    mirarPedido();
+    setInterval(mirarPedido, CADA);
+  }
 
   // --- Los errores bajo cada campo (HU-09.5, HU-09.6) ---
   function limpiarErrores() {

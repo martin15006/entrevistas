@@ -6,7 +6,7 @@
 //   candidatos nuevos sin tocar la decisión de los que ya estaban;
 // - revision_del_censo() y decidir_candidato() (database/06 y 11): la misma regla de "Por revisar"
 //   (decidido aquí, con entrevista, o decidido en un censo posterior) y las mismas respuestas;
-// - el formulario (10) y el pedido de rojo, Salió y Deshacer (11 y 12), con el mismo reloj de las pruebas.
+// - el formulario (10), el pedido de rojo, Salió y Deshacer (11 y 12) y corregir (13), con el mismo reloj de las pruebas.
 // Lo de verdad se prueba en vivo (test-vivo/), contra el SQL real.
 
 const { crearDatos } = require('../../lib/datos');
@@ -38,6 +38,7 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
     soltadas: [], // cada soltarEntrevista: { id, desde }
     soltadasTodas: [], // cada soltarMisEntrevistas: quién
     guardados: [], // cada guardarEntrevista: { id, datos }
+    correcciones: [], // cada corregirEntrevista: { id, datos, version } (HU-11)
     hoyDeLaBase: null, // para simular que el reloj de la base va en otro día que el del servidor
     // HU-06.7 (database/11 y 12) · id → { id, entrevistaId, candidatoId, pedidoPor, para, venceEn (ms), estado,
     // respondidoPor, respondidoEn (ms), motivo }
@@ -114,6 +115,8 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
   const TRES_MINUTOS = 3 * 60 * 1000; // HU-06.7
   const TRES_DIAS = 3 * 24 * 60 * 60 * 1000; // HU-10.2
   const sePuedeDeshacer = (salioEn) => Boolean(salioEn) && reloj() - Date.parse(salioEn) < TRES_DIAS;
+  // HU-11.1 · Enmienda 9 · Como se_puede_corregir (database/13): hasta 3 días después de hecha.
+  const sePuedeCorregir = (entrevistadoEn) => Boolean(entrevistadoEn) && reloj() - Date.parse(entrevistadoEn) < TRES_DIAS;
   const vigente = (desde) => {
     const ms = Date.parse(desde ?? '');
     return !Number.isNaN(ms) && reloj() - ms < QUINCE_MINUTOS;
@@ -257,7 +260,9 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
           if (x.e.estado === 'pendiente') {
             resultado.pendientes.push({ ...comun(x), en_curso_por: await enCursoDeOtro(x.e, quien) });
           } else if (x.e.estado === 'entrevistado' && delDia(x.e.entrevistadoEn) === dia) {
-            resultado.entrevistados.push({ ...comun(x), por: await nombreDe(x.e.entrevistadoPor), en: x.e.entrevistadoEn ?? null });
+            resultado.entrevistados.push({
+              ...comun(x), por: await nombreDe(x.e.entrevistadoPor), en: x.e.entrevistadoEn ?? null, puede_corregir: sePuedeCorregir(x.e.entrevistadoEn),
+            });
           } else if (x.e.estado === 'salio' && delDia(x.e.salioEn) === dia) {
             resultado.salieron.push({
               ...comun(x), por: await nombreDe(x.e.salioPor), en: x.e.salioEn ?? null, puede_deshacer: sePuedeDeshacer(x.e.salioEn),
@@ -277,11 +282,17 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         const quien = await yo();
         const pedido = pedidoPendiente(e.id);
         return {
-          id: e.id, estado: e.estado, hoy: hoyBogota(new Date(reloj())),
+          id: e.id, estado: e.estado, hoy: hoyBogota(new Date(reloj())), version: e.version ?? 1,
           piso: c.piso, cama: c.cama, cedula: c.cedula, nombre: c.nombre, censo_fecha: z.fecha,
           ...VACIA, ...(e.datos ?? {}),
           en_curso_por: await enCursoDeOtro(e, quien),
           puede_deshacer: e.estado === 'salio' && sePuedeDeshacer(e.salioEn),
+          // HU-11 (database/13) · Quién la hizo y quién la corrigió, y si todavía se puede corregir.
+          entrevistado_por: await nombreDe(e.entrevistadoPor), entrevistado_en: e.entrevistadoEn ?? null,
+          corregido_por: await nombreDe(e.corregidoPor), corregido_en: e.corregidoEn ?? null,
+          // HU-14.5 (database/14) · Quién marcó Salió y cuándo.
+          salio_por: await nombreDe(e.salioPor), salio_en: e.salioEn ?? null,
+          puede_corregir: e.estado === 'entrevistado' && sePuedeCorregir(e.entrevistadoEn),
           pedido: pedido ? { id: pedido.id, vence_en: vence(pedido), para_mi: pedido.para === quien, por: await nombreDe(pedido.pedidoPor) } : null,
         };
       },
@@ -437,11 +448,32 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
           if (datosDeLaEntrevista[obligatorio] === null || datosDeLaEntrevista[obligatorio] === '') throw new Error(`falta ${obligatorio}`);
         }
         Object.assign(e, {
-          estado: 'entrevistado', datos: structuredClone(datosDeLaEntrevista),
+          estado: 'entrevistado', datos: structuredClone(datosDeLaEntrevista), version: (e.version ?? 1) + 1,
           entrevistadoPor: quien, entrevistadoEn: new Date(reloj()).toISOString(), ...nadieLaHace,
         });
         anularPedidos(e.id, 'guardada'); // HU-06.7 · guardada: el pedido de rojo ya no sigue
         return { resultado: 'ok' };
+      },
+
+      // HU-11.1 · Como corregir_entrevista (database/13): solo una Entrevistado, el mismo guardado es un ok,
+      // 3 días desde que se hizo y gana la primera (por la versión).
+      async corregirEntrevista(id, datosDeLaEntrevista, version) {
+        base.correcciones.push({ id, datos: structuredClone(datosDeLaEntrevista), version });
+        const encontrada = entrevistaPorId(id);
+        if (!encontrada) return { resultado: 'no_existe' };
+        const { e } = encontrada;
+        if (e.estado !== 'entrevistado') return { resultado: 'no_entrevistado' };
+        const dia = hoyBogota(new Date(e.entrevistadoEn));
+        if (JSON.stringify(e.datos) === JSON.stringify(datosDeLaEntrevista)) return { resultado: 'ok', dia };
+        if (!sePuedeCorregir(e.entrevistadoEn)) return { resultado: 'vencido' };
+        if ((e.version ?? 1) !== version) return { resultado: 'ya_corregida', por: await nombreDe(e.corregidoPor ?? e.entrevistadoPor) };
+        const hoyDeLaBase = base.hoyDeLaBase ?? hoyBogota(new Date(reloj()));
+        if (datosDeLaEntrevista.fecha_accidente > hoyDeLaBase) throw Object.assign(new Error('fecha posterior a hoy'), { code: '22023' });
+        Object.assign(e, {
+          datos: structuredClone(datosDeLaEntrevista), version: (e.version ?? 1) + 1,
+          corregidoPor: await yo(), corregidoEn: new Date(reloj()).toISOString(),
+        });
+        return { resultado: 'ok', dia };
       },
 
       async decidirCandidato(id, decision, desde, desdeEn, pedir = false) {

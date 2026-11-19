@@ -13,6 +13,7 @@ const { crearRutasDeRevision } = require('./routes/revision');
 const { crearRutasDeEntrevistas } = require('./routes/entrevistas');
 const { crearRutasDeFormulario } = require('./routes/formulario');
 const { crearRutasDePedidos } = require('./routes/pedidos');
+const { crearRutasDeVer } = require('./routes/ver');
 const { crearClientes } = require('./lib/supabase');
 const { crearDatos } = require('./lib/datos');
 const { registrarError } = require('./lib/registro');
@@ -65,9 +66,11 @@ function crearApp(config, {
   app.get('/', (req, res) => res.redirect(303, '/entrevistas'));
 
   // HU-08: la pantalla adonde se llega al entrar (HU-01.2). HU-09 y HU-10: llenar una entrevista,
-  // Salió y Deshacer. HU-04: subir el censo. HU-05 a HU-07: la revisión. HU-06.7: el pedido de rojo.
+  // Salió y Deshacer. HU-14: verla y copiar sus campos. HU-04: subir el censo. HU-05 a HU-07: la
+  // revisión. HU-06.7: el pedido de rojo.
   app.use(crearRutasDeEntrevistas({ reloj }));
   app.use(crearRutasDeFormulario({ reloj }));
+  app.use(crearRutasDeVer());
   app.use(crearRutasDeCenso({ reloj }));
   app.use(crearRutasDeRevision());
   app.use(crearRutasDePedidos());

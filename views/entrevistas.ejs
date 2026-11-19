@@ -80,11 +80,17 @@
                     <% if (e.quien) { %><span class="fila-entrevista__quien"><%= e.quien %></span><% } %>
                     <% if (e.bloqueado) { %><span class="fila-entrevista__bloqueado"><%= e.bloqueado %></span><% } %>
                   </div>
+                  <%# HU-14 · "Ver" para verla y copiar sus campos (aclaración de Martín, 2026-11-19). %>
+                  <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.ver %>">Ver</a>
                   <% if (e.deshacer) { %>
                     <%# HU-10.2 · "Deshacer", con la pregunta antes (hasta 3 días después de marcar Salió). %>
                     <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.deshacer.href %>" data-confirmar
                        data-accion="<%= e.deshacer.accion %>" data-pregunta="<%= e.deshacer.pregunta %>" data-si="<%= e.deshacer.si %>"
                        data-no="<%= e.deshacer.no %>" data-conexion="<%= v.conexion %>">Deshacer</a>
+                  <% } %>
+                  <% if (e.corregir) { %>
+                    <%# HU-11.1 · "Corregir", hasta 3 días después de hecha (enmienda 9). %>
+                    <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.corregir %>">Corregir</a>
                   <% } %>
                 <% } %>
               </li>

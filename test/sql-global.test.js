@@ -51,3 +51,13 @@ test('base · la prueba de CL-11 de verdad nota una diferencia', () => {
   assert.notDeepEqual(estadoDeLaBase([conFuncionVieja]).funciones, estadoDeLaBase([base]).funciones);
   assert.throws(() => estadoDeLaBase(['create view public.algo as select 1;']), /no sabe leer/);
 });
+
+test('base · el ayudante entiende "drop constraint": de una regla con nombre y de la regla de una columna', () => {
+  const tabla = 'create table public.t (a text not null check (a in (\'x\', \'y\')), b int, constraint t_b check (b > 0));';
+  const sinLaDeA = estadoDeLaBase([tabla, 'alter table public.t drop constraint t_a_check;']).tablas.t;
+  assert.equal(sinLaDeA.columnas.a, 'a text not null', 'a la columna se le quita su check, con sus paréntesis');
+  const sinLaDeB = estadoDeLaBase([tabla, 'alter table public.t drop constraint t_b;']).tablas.t;
+  assert.deepEqual(sinLaDeB.reglas, []);
+  assert.throws(() => estadoDeLaBase([tabla, 'alter table public.t drop constraint t_c_check;']), /no encuentra la regla/);
+  assert.throws(() => estadoDeLaBase([tabla, 'alter table public.t drop constraint t_b_check;']), /no encuentra la regla/, 'b no tiene check propio');
+});

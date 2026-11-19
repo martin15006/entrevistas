@@ -61,7 +61,7 @@ test('HU-06.6 · en "Ya revisados" se ve "En curso · [nombre]"; al pasarla a ro
     const ana = await entrar(servidor);
     const revision = (await ana.get(`/revision?dia=${DIA}`)).texto;
     assert.ok(revision.includes('<p class="candidato__en-curso">En curso · BETO PRUEBA</p>'));
-    assert.ok(revision.includes('data-mensaje-pedir-si="Pedir el rojo"'));
+    assert.ok(revision.includes('data-mensaje-pedir-si="No entrevistar"'));
     const respuesta = await pasarARojo(ana, candidato);
     assert.equal(respuesta.estado, 409);
     assert.deepEqual(json(respuesta), { error: 'BETO PRUEBA está haciendo esta entrevista. ¿Pedirle que la pase a «No entrevistar»?', codigo: 'en_curso' });
@@ -72,7 +72,7 @@ test('HU-06.6 · en "Ya revisados" se ve "En curso · [nombre]"; al pasarla a ro
   });
 });
 
-test('HU-06.6 · sin JavaScript, la misma pregunta con "Pedir el rojo" y "Cancelar"; con el botón, se pide', async () => {
+test('HU-06.6 · sin JavaScript, la misma pregunta con "No entrevistar" y "Cancelar" (enmienda 8); con el botón, se pide', async () => {
   const { app, candidato, base } = await preparar();
   await conServidor(app, async (servidor) => {
     const ana = await entrar(servidor);
@@ -81,7 +81,7 @@ test('HU-06.6 · sin JavaScript, la misma pregunta con "Pedir el rojo" y "Cancel
     assert.equal(pagina.estado, 409);
     assert.ok(pagina.texto.includes('<p>BETO PRUEBA está haciendo esta entrevista. ¿Pedirle que la pase a «No entrevistar»?</p>'));
     assert.ok(pagina.texto.includes('<input type="hidden" name="pedir" value="1">'));
-    assert.ok(pagina.texto.includes('<button type="submit" class="boton boton--rojo">Pedir el rojo</button>'));
+    assert.ok(pagina.texto.includes('<button type="submit" class="boton boton--rojo">No entrevistar</button>'));
     assert.ok(pagina.texto.includes(`<a class="boton boton--secundario" href="/revision?dia=${DIA}">Cancelar</a>`));
     const pedir = await pasarARojo(ana, candidato, { pedir: '1' }, {});
     assert.deepEqual([pedir.estado, pedir.ubicacion], [303, `/revision?dia=${DIA}`]);

@@ -1,0 +1,41 @@
+<%#
+  HU-14 · Ver una entrevista y copiar sus campos. Recibe: vista (lo que arma lib/ver.js) y cuenta.
+  Cada campo: su nombre, su valor y "Copiar" (HU-14.1); vacío: "—" sin botón (HU-14.3).
+  Los botones "Copiar" nacen escondidos: sin JavaScript no sirven (el texto se selecciona a mano);
+  con JavaScript (public/js/copiar.js) se muestran y copian lo que dice data-copiar (HU-14.2, CB-22).
+  CL-05: todo escapado.
+-%>
+<% const v = locals.vista; -%>
+<%- include('partes/arriba', { titulo: 'Entrevista', pagina: 'entrevistas', estilos: ['entrevista-ver'] }) %>
+    <section class="ver" aria-labelledby="titulo-ver">
+      <h1 id="titulo-ver">Entrevista</h1>
+      <%# HU-14.5 · El estado y quién la hizo y cuándo. %>
+      <p class="ver__estado"><%= v.estado %></p>
+
+      <% for (const [grupo, campos] of [['paciente', v.paciente], ['datos', v.campos]]) { %>
+        <dl class="ver__campos ver__campos--<%= grupo %>">
+          <% for (const c of campos) { %>
+            <div class="ver__campo">
+              <dt><%= c.nombre %></dt>
+              <dd>
+                <span class="ver__valor" id="valor-<%= c.id %>"><%= c.valor %></span>
+                <% if (c.copiar) { %>
+                  <button type="button" class="boton boton--secundario ver__copiar" data-copiar="<%= c.valor %>" data-valor="valor-<%= c.id %>" data-nombre="<%= c.nombre %>" aria-label="Copiar <%= c.nombre %>" hidden><%= v.textos.copiar %></button>
+                <% } %>
+              </dd>
+            </div>
+          <% } %>
+        </dl>
+      <% } %>
+
+      <%# CB-22 · Si el navegador no deja copiar, el texto queda seleccionado y se pide mantenerlo presionado. %>
+      <p id="aviso-copiar" class="aviso ver__aviso" role="status" hidden></p>
+      <%# HU-14.2 · "Copiado: [campo]" para quien usa lector de pantalla (no se ve: el botón ya lo dice). %>
+      <p id="anuncio-copiar" class="ver__anuncio" role="status" aria-live="polite"></p>
+
+      <div class="acciones" data-copiado="<%= v.textos.copiado %>" data-manten="<%= v.textos.mantenPresionado %>" id="ver-acciones">
+        <% if (v.corregirHref) { %><a class="boton" href="<%= v.corregirHref %>">Corregir</a><% } %>
+        <a class="boton boton--secundario" href="<%= v.volver %>">Volver</a>
+      </div>
+    </section>
+<%- include('partes/abajo', { scripts: ['/js/copiar.js'] }) %>

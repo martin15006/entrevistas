@@ -741,6 +741,7 @@ test('HU-09 · RN-13 · CB-17 · CB-24 · en vivo · ver, abrir, soltar y guarda
 const DIA_SALIO = '1999-09-01';
 const DIA_PEDIDO = '1999-09-02';
 const DIA_PROTEGER = '1999-09-03'; // database/12 (PYA tanda 10)
+const DIA_CORREGIR = '1999-09-04'; // database/13 (HU-11, tanda 11)
 
 /** Un censo inventado de un día con esos pacientes (por clave), decididos en verde por Ana; los ids de sus entrevistas. */
 async function censoConVerdes(fecha, claves) {
@@ -767,8 +768,11 @@ const rpcDe = async (cuenta, funcion, argumentos) => fila(await cuentas[cuenta].
 test('HU-10 · RN-14 · en vivo · Salió y Deshacer, con su historial; pasados 3 días ya no se deshace', { skip: saltar }, async () => {
   const { uno, dos } = await censoConVerdes(DIA_SALIO, ['uno', 'dos']);
   assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: uno.entrevista }), { resultado: 'ok' });
-  const salida = fila(await admin.from('entrevistas').select('estado, salio_por').eq('id', uno.entrevista).single());
+  const salida = fila(await admin.from('entrevistas').select('estado, salio_por, salio_en').eq('id', uno.entrevista).single());
   assert.deepEqual([salida.estado, salida.salio_por], ['salio', cuentas.beto.id], 'RN-08: a nombre de quien la marcó');
+  // HU-14.5 (database/14) · La pantalla de ver lee quién la marcó y cuándo.
+  const vista = await rpcDe('ana', 'ver_entrevista', { p_id: uno.entrevista });
+  assert.deepEqual([vista.salio_por, Date.parse(vista.salio_en)], ['TST BETO PRUEBA', Date.parse(salida.salio_en)]);
   assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: uno.entrevista }), { resultado: 'ok' }, 'CB-24');
   assert.deepEqual(await rpcDe('ana', 'marcar_salio', { p_id: uno.entrevista }), { resultado: 'ya_salio', por: 'TST BETO PRUEBA' });
 
@@ -782,12 +786,14 @@ test('HU-10 · RN-14 · en vivo · Salió y Deshacer, con su historial; pasados 
   assert.equal(historial[2].detalle.salio_por, cuentas.beto.id);
 
   // Pasados 3 días (la hora se pone a mano con la llave del servidor) ya no se puede deshacer.
+  // La hora se mide con el reloj de este PC, que puede ir unos segundos distinto al de la base: por eso
+  // 2 minutos de margen a cada lado del límite (tanda 11: con el reloj adelantado, el límite exacto fallaba).
   assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: dos.entrevista }), { resultado: 'ok' });
   const haceDias = (dias, segundos = 0) => new Date(Date.now() - dias * 24 * 60 * 60 * 1000 + segundos * 1000).toISOString();
-  fila(await admin.from('entrevistas').update({ salio_en: haceDias(3, 60) }).eq('id', dos.entrevista).select('id'));
-  const deHoy = fila(await cuentas.ana.cliente.rpc('entrevistas_del_dia', { p_fecha: hoyBogota(new Date(haceDias(3, 60))) })).salieron;
-  assert.equal(deHoy.find((s) => s.id === dos.entrevista)?.puede_deshacer, true, 'a las 71:59, todavía');
-  fila(await admin.from('entrevistas').update({ salio_en: haceDias(3) }).eq('id', dos.entrevista).select('id'));
+  fila(await admin.from('entrevistas').update({ salio_en: haceDias(3, 120) }).eq('id', dos.entrevista).select('id'));
+  const deHoy = fila(await cuentas.ana.cliente.rpc('entrevistas_del_dia', { p_fecha: hoyBogota(new Date(haceDias(3, 120))) })).salieron;
+  assert.equal(deHoy.find((s) => s.id === dos.entrevista)?.puede_deshacer, true, 'a las 71:58, todavía');
+  fila(await admin.from('entrevistas').update({ salio_en: haceDias(3, -120) }).eq('id', dos.entrevista).select('id'));
   assert.deepEqual(await rpcDe('ana', 'deshacer_salio', { p_id: dos.entrevista }), { resultado: 'vencido' });
   assert.equal(fila(await admin.from('entrevistas').select('estado').eq('id', dos.entrevista).single()).estado, 'salio');
 
@@ -956,9 +962,10 @@ test('PYA tanda 10 · en vivo · database/12: "Abrir igual", Salió de quien la 
   assert.deepEqual(await rpcDe('ana', 'pedido_rojo', { p_pedido: deEli.pedido }).then((p) => [p.estado, p.motivo]), ['sin_efecto', 'cuenta_inactiva']);
   assert.equal(fila(await admin.from('candidatos').select('decision').eq('id', g.candidato).single()).decision, 'entrevistar');
 
-  // h · Un Salió de más de 3 días tampoco se cambia en Revisión.
+  // h · Un Salió de más de 3 días tampoco se cambia en Revisión (3 días y 2 minutos: el reloj de este PC
+  // puede ir unos segundos distinto al de la base).
   assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: h.entrevista }), { resultado: 'ok' });
-  fila(await admin.from('entrevistas').update({ salio_en: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() }).eq('id', h.entrevista).select('id'));
+  fila(await admin.from('entrevistas').update({ salio_en: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 - 120 * 1000).toISOString() }).eq('id', h.entrevista).select('id'));
   assert.deepEqual(await rojo('ana', h.candidato), { resultado: 'salio_bloqueado' });
   const bloqueada = fila(await cuentas.ana.cliente.rpc('revision_del_censo', { p_fecha: DIA_PROTEGER })).candidatos.find((x) => x.id === h.candidato);
   assert.equal(bloqueada.salio_bloqueado, true);
@@ -971,6 +978,89 @@ test('PYA tanda 10 · en vivo · database/12: "Abrir igual", Salió de quien la 
   assert.deepEqual(fila(await guardarComo('beto', i.entrevista)), { resultado: 'no_existe' });
   const decididoI = fila(await admin.from('candidatos').select('decidido_por, decidido_en').eq('id', i.candidato).single());
   assert.deepEqual([decididoI.decidido_por, Date.parse(decididoI.decidido_en)], [cuentas.ana.id, Date.parse(vencio)]);
+});
+
+test('HU-11 · RN-14 · en vivo · corregir: solo una hecha, "corregida por", historial con los campos, versión y 3 días', { skip: saltar }, async () => {
+  const { uno, dos } = await censoConVerdes(DIA_CORREGIR, ['uno', 'dos']);
+  const corregirComo = async (cuenta, x, datos, version) => cuentas[cuenta].cliente.rpc('corregir_entrevista', { p_id: x.entrevista, p_datos: datos, p_version: version });
+  const enLaBase = async (x) => fila(await admin.from('entrevistas')
+    .select('estado, telefono, placa, version, entrevistado_por, entrevistado_en, corregido_por, corregido_en').eq('id', x.entrevista).single());
+
+  // Una pendiente no se corrige: se llena.
+  assert.deepEqual(fila(await corregirComo('ana', uno, DATOS_TST, 1)), { resultado: 'no_entrevistado' });
+  assert.deepEqual(fila(await guardarComo('ana', uno.entrevista)), { resultado: 'ok' });
+  const hecha = await enLaBase(uno);
+  const vista = await rpcDe('beto', 'ver_entrevista', { p_id: uno.entrevista });
+  assert.deepEqual([vista.version, vista.entrevistado_por, vista.puede_corregir, vista.corregido_por], [hecha.version, 'TST ANA PRUEBA', true, null]);
+
+  // HU-11.1 · Beto la corrige: queda "corregida por" Beto, y no cambia quién la hizo ni cuándo (ni su día).
+  const corregidos = { ...DATOS_TST, telefono: '3109998877', placa: 'XYZ987' };
+  assert.deepEqual(fila(await corregirComo('beto', uno, corregidos, hecha.version)), { resultado: 'ok', dia: hoyBogota(new Date(hecha.entrevistado_en)) });
+  const corregida = await enLaBase(uno);
+  assert.deepEqual([corregida.estado, corregida.telefono, corregida.placa, corregida.corregido_por, corregida.version],
+    ['entrevistado', '3109998877', 'XYZ987', cuentas.beto.id, hecha.version + 1]);
+  assert.deepEqual([corregida.entrevistado_por, corregida.entrevistado_en], [hecha.entrevistado_por, hecha.entrevistado_en]);
+  const leida = await rpcDe('ana', 'ver_entrevista', { p_id: uno.entrevista });
+  assert.deepEqual([leida.corregido_por, Date.parse(leida.corregido_en)], ['TST BETO PRUEBA', Date.parse(corregida.corregido_en)]);
+
+  // RN-14 · CL-02 · El historial anota la corrección con los NOMBRES de los campos, no sus datos.
+  const ultimo = (await historialDe(uno.candidato)).at(-1);
+  assert.deepEqual([ultimo.accion, ultimo.por, ultimo.detalle], ['corregir', cuentas.beto.id, { campos: ['telefono', 'placa'] }]);
+  assert.equal(Date.parse(ultimo.en), Date.parse(corregida.corregido_en));
+  assert.ok(!JSON.stringify(ultimo).includes('3109998877'), 'sin el teléfono');
+
+  // CB-24 · El mismo guardado otra vez: ok, y no se anota de nuevo.
+  const antes = (await historialDe(uno.candidato)).length;
+  assert.equal(fila(await corregirComo('beto', uno, corregidos, hecha.version)).resultado, 'ok');
+  assert.equal((await historialDe(uno.candidato)).length, antes);
+  // CB-17 · Ana con la versión vieja y otros datos: gana Beto y no se pisa nada.
+  assert.deepEqual(fila(await corregirComo('ana', uno, { ...DATOS_TST, telefono: '3000000000' }, hecha.version)), { resultado: 'ya_corregida', por: 'TST BETO PRUEBA' });
+  assert.equal((await enLaBase(uno)).telefono, '3109998877');
+  // HU-09.6 · Las mismas reglas: la fecha del accidente no puede ser posterior a hoy.
+  const { error: futura } = await corregirComo('beto', uno, { ...corregidos, fecha_accidente: '2099-01-01' }, corregida.version);
+  assert.equal(futura?.code, '22023');
+
+  // CB-17 · Dos correcciones a la vez con la misma versión: exactamente una gana (la base las pone en fila).
+  const aLaVez = await Promise.all([
+    corregirComo('ana', uno, { ...corregidos, lugar: 'TST lugar de Ana' }, corregida.version),
+    corregirComo('beto', uno, { ...corregidos, lugar: 'TST lugar de Beto' }, corregida.version),
+  ]);
+  assert.deepEqual(aLaVez.map((r) => fila(r).resultado).sort(), ['ok', 'ya_corregida']);
+
+  // PYA tanda 11 · La llave del servidor (sin sesión) no anota a nombre de otra persona ni con otra hora:
+  // si cambia los datos de una hecha, la fila del historial queda sin persona y con la hora de la base.
+  const antesDeLaLlave = Date.now();
+  fila(await admin.from('entrevistas').update({ telefono: '3001112233', corregido_por: cuentas.ana.id, corregido_en: '2001-01-01T00:00:00Z' })
+    .eq('id', uno.entrevista).select('id'));
+  const deLaLlave = (await historialDe(uno.candidato)).at(-1);
+  assert.deepEqual([deLaLlave.accion, deLaLlave.por, deLaLlave.detalle], ['corregir', null, { campos: ['telefono'] }]);
+  assert.ok(Date.parse(deLaLlave.en) > antesDeLaLlave - 60 * 1000, 'la hora de la base, no la de la fila');
+
+  // Enmienda 9 · A las 71:58 todavía se puede; a las 72:02, ya no (la hora se pone con la llave del servidor,
+  // con 2 minutos de margen porque el reloj de este PC puede ir distinto al de la base).
+  // Y corregirla no reinicia el plazo: "dos" se corrige ahora y el plazo sigue contando desde que se hizo.
+  fila(await guardarComo('ana', dos.entrevista));
+  const recienHecha = await enLaBase(dos);
+  assert.equal(fila(await corregirComo('beto', dos, { ...DATOS_TST, telefono: '3004445566' }, recienHecha.version)).resultado, 'ok');
+  const haceDias = (segundos = 0) => new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 + segundos * 1000).toISOString();
+  fila(await admin.from('entrevistas').update({ entrevistado_en: haceDias(120) }).eq('id', dos.entrevista).select('id'));
+  const delDia = (await rpcDe('ana', 'entrevistas_del_dia', { p_fecha: hoyBogota(new Date(haceDias(120))) })).entrevistados;
+  assert.equal(delDia.find((x) => x.id === dos.entrevista)?.puede_corregir, true, 'a las 71:58, todavía');
+  fila(await admin.from('entrevistas').update({ entrevistado_en: haceDias(-120) }).eq('id', dos.entrevista).select('id'));
+  const vencida = await enLaBase(dos);
+  assert.ok(Date.now() - Date.parse(vencida.corregido_en) < 10 * 60 * 1000, 'se corrigió hace un momento…');
+  assert.deepEqual(fila(await corregirComo('ana', dos, { ...DATOS_TST, telefono: '3000000000' }, vencida.version)), { resultado: 'vencido' }, '…y aun así venció');
+  assert.equal((await rpcDe('ana', 'ver_entrevista', { p_id: dos.entrevista })).puede_corregir, false);
+  assert.equal((await enLaBase(dos)).telefono, '3004445566');
+
+  // CL-03 · Nadie corrige escribiendo directo, ni una cuenta desactivada ni un visitante usan la función.
+  const { error: directo } = await cuentas.ana.cliente.from('entrevistas').update({ telefono: '3000000000' }).eq('id', uno.entrevista);
+  assert.equal(directo?.code, '42501');
+  const { error: desactivada } = await corregirComo('ceci', uno, corregidos, corregida.version);
+  assert.equal(desactivada?.code, '42501');
+  const { error: sinSesion } = await createClient(URL_SUPABASE, PUBLICABLE, SIN_GUARDAR)
+    .rpc('corregir_entrevista', { p_id: uno.entrevista, p_datos: corregidos, p_version: corregida.version });
+  assert.ok(sinSesion, 'un visitante no la puede usar');
 });
 
 test('CL-03 · en vivo · al cerrar las sesiones de alguien, sale al instante (no una hora después)', { skip: saltar }, async () => {
@@ -1092,7 +1182,7 @@ test('base · en vivo · la limpieza borra lo de las pruebas automáticas y NO t
   }
   const { count: cuentasTst } = await admin.from('perfiles').select('*', { count: 'exact', head: true }).like('correo', 'tst-%@prueba.test');
   assert.equal(cuentasTst, 0, 'no quedan cuentas tst-');
-  for (const fecha of ['1999-03-01', '2000-03-02', PRIMER_DIA, SEGUNDO_DIA, DIA_DEL_ROJO, DIA_SIGUIENTE, DIA_UNO, DIA_DOS, DIA_FORMULARIO, DIA_SALIO, DIA_PEDIDO, DIA_PROTEGER]) { // los censos de las pruebas de HU-04 a HU-10 y de database/12
+  for (const fecha of ['1999-03-01', '2000-03-02', PRIMER_DIA, SEGUNDO_DIA, DIA_DEL_ROJO, DIA_SIGUIENTE, DIA_UNO, DIA_DOS, DIA_FORMULARIO, DIA_SALIO, DIA_PEDIDO, DIA_PROTEGER, DIA_CORREGIR]) { // los censos de las pruebas de HU-04 a HU-11
     const { count } = await admin.from('censos').select('*', { count: 'exact', head: true }).eq('fecha', fecha);
     assert.equal(count, 0, `el censo de prueba del ${fecha} se borró`);
   }

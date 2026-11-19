@@ -11,12 +11,13 @@
 // GET  /entrevistas/:id/estado    HU-06.7 · lo que pregunta el formulario cada 10 segundos (el pedido de rojo)
 // GET|POST /entrevistas/:id/salio      HU-10.1 · la pregunta (sin JavaScript) y marcar Salió
 // GET|POST /entrevistas/:id/deshacer   HU-10.2 · la pregunta (sin JavaScript) y deshacer (hasta 3 días)
+// GET|POST /entrevistas/:id/corregir   HU-11 · corregir una Entrevistado (hasta 3 días, enmienda 9)
 // Guardar es un formulario de verdad: sin JavaScript funciona recargando la página; con JavaScript
 // guarda con fetch y, si algo falla, todo lo escrito sigue en la pantalla (CB-01, CB-02).
 // La base decide quién gana si dos personas guardan a la vez (CB-17).
 
 const express = require('express');
-const { hoyBogota, esInstante } = require('../lib/fechas');
+const { hoyBogota, esInstante, esFechaIso } = require('../lib/fechas');
 const { validarEntrevista } = require('../lib/reglas');
 const { armarFormulario } = require('../lib/formulario');
 const { horaDe } = require('../lib/revision');
@@ -25,6 +26,7 @@ const { quiereJson, responderError } = require('../middleware/seguridad');
 
 const ID = /^[1-9]\d{0,14}$/; // un número entero positivo (los id de la base)
 const VOLVER_GUARDADA = '/entrevistas?guardada=1'; // HU-09.4: "Entrevista guardada." y a Pendientes
+const VERSION = /^\d{1,9}$/; // HU-11 · CB-17: la versión de la entrevista con la que se abrió el formulario
 
 function crearRutasDeFormulario({ reloj = Date.now } = {}) {
   const rutas = express.Router();
@@ -34,7 +36,7 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
 
   async function mostrar(req, res, entrevista, opciones = {}, estado = 200) {
     const vista = armarFormulario(entrevista, opciones);
-    res.status(estado).render('entrevista', { titulo: 'Entrevista', pagina: 'entrevista', cuenta: req.cuenta, vista });
+    res.status(estado).render('entrevista', { titulo: vista.titulo, pagina: 'entrevista', cuenta: req.cuenta, vista });
   }
 
   // CB-02 · Después de entrar otra vez (en otra pestaña), el token cambió: la pantalla pide el nuevo.
@@ -206,6 +208,74 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     if (resultado === 'no_salio') return responderError(req, res, 409, MENSAJES.yaNoSalio);
     if (resultado === 'no_existe') return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
     throw new Error('deshacer_salio respondió algo inesperado');
+  });
+
+  // --- HU-11 · Corregir una entrevista guardada (enmienda 9). Sin "En curso": si dos personas corrigen
+  // a la vez, las separa la versión con la que se abrió el formulario (CB-17). ---
+
+  rutas.get('/entrevistas/:id/corregir', async (req, res, next) => {
+    const id = idDe(req);
+    if (id === null) return next();
+    const entrevista = await req.datos.verEntrevista(id);
+    if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
+    // Una que todavía no está hecha no se corrige: se llena (o se ve que salió).
+    if (entrevista.estado !== 'entrevistado') return res.redirect(303, `/entrevistas/${id}`);
+    return mostrar(req, res, entrevista, { corregir: true });
+  });
+
+  rutas.post('/entrevistas/:id/corregir', async (req, res, next) => {
+    const id = idDe(req);
+    if (id === null) return next();
+
+    const revision = validarEntrevista(req.body, hoyBogota(new Date(reloj())));
+    const versionEnviada = req.body?.version;
+    if (revision.malo || typeof versionEnviada !== 'string' || !VERSION.test(versionEnviada)) {
+      return responderError(req, res, 400, MENSAJES.solicitudMala);
+    }
+    const version = Number(versionEnviada);
+
+    let respuesta;
+    if (!revision.primero) {
+      try {
+        respuesta = await req.datos.corregirEntrevista(id, revision.datos, version);
+      } catch (error) {
+        // Justo a medianoche la base ya puede ir en el día siguiente: el error va en el campo (PYA tanda 9).
+        if (error?.code !== '22023') throw error;
+        revision.errores = { fecha_accidente: 'fechaAccidenteFutura' };
+        revision.primero = 'fecha_accidente';
+      }
+    }
+
+    // HU-11.1 · Las mismas validaciones de HU-09: falta algo o algo está fuera de las reglas.
+    if (revision.primero) {
+      if (quiereJson(req)) {
+        const errores = Object.fromEntries(Object.entries(revision.errores).map(([campo, clave]) => [campo, MENSAJES[clave]]));
+        return res.status(422).json({ errores, primero: revision.primero });
+      }
+      const entrevista = await req.datos.verEntrevista(id);
+      if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
+      return mostrar(req, res, entrevista, { corregir: true, version, enviados: req.body, errores: revision.errores }, 422);
+    }
+
+    const resultado = respuesta?.resultado;
+    if (resultado === 'ok') {
+      // HU-11.1 · "Cambios guardados." en "Entrevistados" del día en que se hizo (con el id: el aviso lo confirma).
+      const ir = `/entrevistas?pestana=entrevistados${esFechaIso(respuesta.dia) ? `&dia=${respuesta.dia}` : ''}&corregida=${id}`;
+      return quiereJson(req) ? res.json({ ok: true, ir }) : res.redirect(303, ir);
+    }
+
+    let error;
+    if (resultado === 'ya_corregida') error = MENSAJES.guardadaPorOtro(respuesta.por); // CB-17
+    else if (resultado === 'vencido') error = MENSAJES.noSePuedeCorregir; // enmienda 9
+    else if (resultado === 'no_existe') return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
+    else if (resultado === 'no_entrevistado') return responderError(req, res, 400, MENSAJES.solicitudMala);
+    else throw new Error('corregir_entrevista respondió algo inesperado');
+
+    if (quiereJson(req)) return res.status(409).json({ error, codigo: resultado });
+    // Sin JavaScript: lo escrito sigue ahí, con el aviso (y la versión vieja: hay que recargar para ver lo otro).
+    const entrevista = await req.datos.verEntrevista(id);
+    if (!entrevista) return responderError(req, res, 409, error);
+    return mostrar(req, res, entrevista, { corregir: true, version, enviados: req.body, aviso: error }, 409);
   });
 
   return rutas;

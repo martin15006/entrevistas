@@ -170,3 +170,36 @@ test('HU-06.7 · el pedido de rojo sale en el formulario solo si es para quien l
     pregunta: '¿Marcar que PACIENTE 3 PRUEBA salió sin entrevista?', si: 'Sí, salió', no: 'Cancelar',
   });
 });
+
+// --- HU-11 · Corregir (enmienda 9) ---
+
+const hecha = (extra = {}) => pendiente({
+  estado: 'entrevistado', version: 4, puede_corregir: true, entrevistado_por: 'BETO PRUEBA', entrevistado_en: '2026-11-12T14:05:00Z',
+  corregido_por: null, corregido_en: null, edad: 34, lugar: 'Calle 10', relato: 'Lo de Beto.', tipo_declaracion: 'C/M', ...extra,
+});
+
+test('HU-11.1 · HU-11.2 · el formulario de corregir: sus datos, "Hecha por … · Corregida por …" y la versión', () => {
+  const v = armarFormulario(hecha({ corregido_por: 'ANA PRUEBA', corregido_en: '2026-11-13T01:30:00Z' }), { corregir: true });
+  assert.deepEqual([v.caso, v.modo, v.titulo, v.boton], ['formulario', 'corregir', 'Corregir entrevista', 'Guardar cambios']);
+  assert.equal(v.accion, '/entrevistas/1001/corregir');
+  assert.equal(v.hecha, 'Hecha por BETO PRUEBA el 12/11/2026 09:05 · Corregida por ANA PRUEBA el 12/11/2026 20:30');
+  assert.equal(v.version, 4);
+  assert.equal(v.valores.lugar, 'Calle 10');
+  assert.equal(v.volver, '/entrevistas?pestana=entrevistados&dia=2026-11-12', 'Volver: a Entrevistados del día en que se hizo');
+  assert.deepEqual([v.salio, v.pedido], [null, null], 'ni "Salió" ni pedido de rojo');
+  assert.equal(armarFormulario(hecha(), { corregir: true }).hecha, 'Hecha por BETO PRUEBA el 12/11/2026 09:05', 'sin corregir todavía');
+  assert.equal(armarFormulario(hecha(), { corregir: true, version: 2 }).version, 2, 'si vuelve con errores, la versión con la que se abrió');
+});
+
+test('HU-11.1 · enmienda 9 · pasado el plazo, o si no está hecha, no hay formulario para corregir', () => {
+  const vencida = armarFormulario(hecha({ puede_corregir: false }), { corregir: true });
+  assert.deepEqual([vencida.caso, vencida.mensaje], ['cerrada', 'Ya no se puede corregir.']);
+  const sinHacer = armarFormulario(pendiente(), { corregir: true });
+  assert.deepEqual([sinHacer.caso, sinHacer.mensaje], ['cerrada', 'Esta entrevista ya no está pendiente.']);
+  // Abierta como para llenarla: cerrada, con el enlace para corregirla mientras se pueda.
+  assert.equal(armarFormulario(hecha()).corregirHref, '/entrevistas/1001/corregir');
+  assert.equal(armarFormulario(hecha({ puede_corregir: false })).corregirHref, null);
+  // Al llenarla, todo sigue como en HU-09.
+  const llenar = armarFormulario(pendiente());
+  assert.deepEqual([llenar.modo, llenar.titulo, llenar.boton, llenar.volver, llenar.version, llenar.hecha], ['llenar', 'Entrevista', 'Guardar entrevista', '/entrevistas', null, null]);
+});

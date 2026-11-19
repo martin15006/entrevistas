@@ -1,13 +1,15 @@
 <%#
-  HU-09 · Llenar la entrevista. Recibe: vista (lo que arma lib/formulario.js) y cuenta.
-  "Guardar entrevista" es un formulario de verdad: sin JavaScript recarga la página; con JavaScript
+  HU-09 · Llenar la entrevista. HU-11 · Corregirla (modo 'corregir': sin "En curso", sin "Salió" ni
+  pedido de rojo, con la versión escondida y "Hecha por … · Corregida por …" arriba).
+  Recibe: vista (lo que arma lib/formulario.js) y cuenta.
+  Guardar es un formulario de verdad: sin JavaScript recarga la página; con JavaScript
   (public/js/entrevista.js) guarda sin perder nada si falla la conexión o la sesión (CB-01, CB-02).
   CL-05: todo escapado; los textos para el JavaScript van en atributos data-*.
 -%>
 <% const v = locals.vista; -%>
-<%- include('partes/arriba', { titulo: 'Entrevista', pagina: 'entrevistas', estilos: ['entrevista'] }) %>
+<%- include('partes/arriba', { titulo: v.titulo, pagina: 'entrevistas', estilos: ['entrevista'] }) %>
     <section class="entrevista" aria-labelledby="titulo-entrevista">
-      <h1 id="titulo-entrevista">Entrevista</h1>
+      <h1 id="titulo-entrevista"><%= v.titulo %></h1>
 
       <%# HU-09.1 · Los datos del paciente, fijos (no son campos: no se pueden cambiar). %>
       <dl class="paciente">
@@ -17,10 +19,18 @@
         <div class="paciente__dato"><dt>Cédula</dt><dd><%= v.paciente.cedula %></dd></div>
         <% if (v.censo) { %><div class="paciente__dato"><dt>Censo</dt><dd><%= v.censo %></dd></div><% } %>
       </dl>
+      <% if (v.hecha) { %>
+        <%# HU-11.2 · Quién la hizo y quién la corrigió, con fecha y hora. %>
+        <p class="entrevista__hecha"><%= v.hecha %></p>
+      <% } %>
 
       <% if (v.caso === 'cerrada') { %>
         <p class="aviso"><%= v.mensaje %></p>
-        <p><a class="boton boton--secundario" href="/entrevistas">Volver</a></p>
+        <div class="acciones">
+          <% if (v.verHref) { %><a class="boton boton--secundario" href="<%= v.verHref %>">Ver</a><% } %>
+          <% if (v.corregirHref) { %><a class="boton" href="<%= v.corregirHref %>">Corregir</a><% } %>
+          <a class="boton boton--secundario" href="/entrevistas">Volver</a>
+        </div>
       <% } else if (v.caso === 'en_curso') { %>
         <%# HU-09.9 · RN-13 · Otra persona la abrió hace menos de 15 minutos: no se bloquea, se avisa. %>
         <div class="aviso entrevista__en-curso" role="alert">
@@ -31,6 +41,7 @@
           </div>
         </div>
       <% } else { %>
+        <% if (v.modo !== 'corregir') { %>
         <%# HU-06.7 · Otra persona pidió pasar a este paciente a "No entrevistar". Sin JavaScript se responde
             aquí. Con JavaScript la pregunta sale en el diálogo de la página (public/js/entrevista.js), y este
             bloque solo se muestra si el navegador no tiene diálogo o si se cerró sin responder: por eso está
@@ -52,13 +63,19 @@
             </form>
           </div>
         </div>
+        <% } %>
         <form id="entrevista" class="formulario entrevista__formulario" method="post" action="<%= v.accion %>" novalidate
               data-id="<%= v.id %>"
+              data-modo="<%= v.modo %>"
               data-igual="<%= v.igual ? '1' : '' %>"
               data-mensaje-conexion="<%= v.mensajes.conexion %>"
               data-mensaje-confirmar="<%= v.mensajes.pedidoConfirmar %>"
               data-mensaje-cancelar="<%= v.mensajes.pedidoCancelar %>">
           <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+          <% if (v.version !== null) { %>
+            <%# HU-11 · CB-17 · La versión con la que se abrió: si otra persona la corrige antes, no se pisa. %>
+            <input type="hidden" name="version" value="<%= v.version %>">
+          <% } %>
 
           <p id="aviso-entrevista" class="aviso aviso--error" role="alert"<% if (!v.aviso) { %> hidden<% } %>><%= v.aviso || '' %></p>
           <%# CB-02 · Si la sesión se cerró: se entra en otra pestaña y se vuelve a guardar. %>
@@ -149,12 +166,14 @@
 
           <div class="acciones">
             <%# CB-24 · Mientras guarda, el botón se desactiva. %>
-            <button id="guardar" type="submit" class="boton">Guardar entrevista</button>
-            <a id="volver" class="boton boton--secundario" href="/entrevistas">Volver</a>
-            <%# HU-10.1 · "Salió" también desde aquí, con la pregunta antes. %>
-            <a id="salio" class="boton boton--secundario" href="<%= v.salio.href %>" data-confirmar
-               data-accion="<%= v.salio.accion %>" data-pregunta="<%= v.salio.pregunta %>" data-si="<%= v.salio.si %>"
-               data-no="<%= v.salio.no %>" data-conexion="<%= v.mensajes.conexion %>">Salió</a>
+            <button id="guardar" type="submit" class="boton"><%= v.boton %></button>
+            <a id="volver" class="boton boton--secundario" href="<%= v.volver %>">Volver</a>
+            <% if (v.salio) { %>
+              <%# HU-10.1 · "Salió" también desde aquí, con la pregunta antes. %>
+              <a id="salio" class="boton boton--secundario" href="<%= v.salio.href %>" data-confirmar
+                 data-accion="<%= v.salio.accion %>" data-pregunta="<%= v.salio.pregunta %>" data-si="<%= v.salio.si %>"
+                 data-no="<%= v.salio.no %>" data-conexion="<%= v.mensajes.conexion %>">Salió</a>
+            <% } %>
           </div>
         </form>
 
@@ -163,7 +182,7 @@
           <p id="texto-salir" class="dialogo__texto"><%= v.mensajes.cambios %></p>
           <div class="acciones">
             <button id="seguir-editando" type="button" class="boton">Seguir editando</button>
-            <a id="salir" class="boton boton--secundario" href="/entrevistas">Salir sin guardar</a>
+            <a id="salir" class="boton boton--secundario" href="<%= v.volver %>">Salir sin guardar</a>
           </div>
         </dialog>
         <%- include('partes/dialogo') %>

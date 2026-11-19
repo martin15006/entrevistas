@@ -9,7 +9,7 @@
     <p class="aviso aviso--error" role="alert"><%= locals.aviso %></p>
   <% } %>
   <% if (locals.pregunta) { %>
-    <%# HU-06.6 sin JavaScript · Otra persona la está haciendo: "Pedir el rojo" o "Cancelar". %>
+    <%# HU-06.6 sin JavaScript · Otra persona la está haciendo: pedirle el rojo ("No entrevistar") o "Cancelar". %>
     <div class="aviso revision__pregunta" role="alert">
       <p><%= locals.pregunta.texto %></p>
       <form class="acciones" method="post" action="/revision/decidir">

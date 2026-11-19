@@ -104,7 +104,7 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron: las hechas HOY, cada un
   await sembrar('2026-11-05', [paciente(1, 'UCI')]);
   await sembrar('2026-11-06', [paciente(3, 'UCI'), paciente(4, 'UCI'), paciente(5, 'UCI')]);
   // Del censo del 05/11, pero entrevistada HOY (07/11) a las 08:00 en Colombia.
-  Object.assign(verde('2026-11-05', '992001'), { estado: 'entrevistado', entrevistadoPor: 'id-beto', entrevistadoEn: '2026-11-07T13:00:00Z' });
+  const deHoy = Object.assign(verde('2026-11-05', '992001'), { estado: 'entrevistado', entrevistadoPor: 'id-beto', entrevistadoEn: '2026-11-07T13:00:00Z' });
   // Del censo del 06/11, entrevistada el 06/11.
   Object.assign(verde('2026-11-06', '992003'), { estado: 'entrevistado', entrevistadoPor: 'id-ana', entrevistadoEn: '2026-11-06T15:30:00Z' });
   Object.assign(verde('2026-11-06', '992004'), { estado: 'salio', salioPor: 'id-beto', salioEn: '2026-11-07T14:05:00Z' });
@@ -120,7 +120,9 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron: las hechas HOY, cada un
     assert.ok(hechas.includes('<input type="hidden" name="pestana" value="entrevistados">'));
     assert.ok(hechas.includes('<span class="fila-entrevista__quien">Censo del 05/11/2026 · BETO PRUEBA · 08:00</span>'), 'hecha hoy, con su censo');
     assert.ok(!hechas.includes('PACIENTE 3 PRUEBA'), 'la del 06/11 se hizo otro día');
-    assert.ok(!hechas.includes('href="/entrevistas/'), 'las hechas no se abren desde aquí');
+    assert.ok(!hechas.includes('<a class="fila-entrevista"'), 'la fila de una hecha no abre el formulario de llenar');
+    // HU-11.1 · Para cambiarla está "Corregir" (hecha hace 2 horas: dentro de los 3 días de la enmienda 9).
+    assert.ok(hechas.includes(`<a class="boton boton--secundario fila-entrevista__accion" href="/entrevistas/${deHoy.id}/corregir">Corregir</a>`));
 
     const delSeis = (await nav.get('/entrevistas?pestana=entrevistados&dia=2026-11-06')).texto;
     assert.ok(delSeis.includes('<span class="fila-entrevista__quien">Censo del 06/11/2026 · ANA PRUEBA · 10:30</span>'));

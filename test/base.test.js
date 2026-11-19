@@ -636,3 +636,87 @@ test('RN-02 · RN-10 · la base exige una estancia por cédula y fecha, y los 5 
     assert.ok(SQL.includes(dato), dato);
   }
 });
+
+// --- 13-corregir-la-entrevista.sql (HU-11, enmienda 9, tanda 11). En vivo: test-vivo/. ---
+
+const SQL13 = leer('database', '13-corregir-la-entrevista.sql');
+const SQL13_SIN_COMENTARIOS = SQL13.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
+const funcion13 = (nombre) => new RegExp(`create or replace function public\\.${nombre}\\([\\s\\S]*?\\$\\$;`).exec(SQL13_SIN_COMENTARIOS)?.[0] ?? '';
+
+test('HU-11.1 · enmienda 9 · corregir es por una sola puerta: solo una Entrevistado, 3 días, gana la primera', () => {
+  const corregir = funcion13('corregir_entrevista');
+  assert.match(corregir, /security definer\s+set search_path = ''/);
+  assert.match(corregir, /begin\s+if not \(select public\.es_cuenta_activa\(\)\) then\s+raise exception/, 'lo primero que hace');
+  assert.match(corregir, /from public\.entrevistas where id = p_id\s+for update;/, 'CB-17: en fila');
+  assert.match(corregir, /if v_estado <> 'entrevistado' then\s+return jsonb_build_object\('resultado', 'no_entrevistado'\);/);
+  assert.match(corregir, /if not public\.se_puede_corregir\(v_entrevistado_en\) then\s+return jsonb_build_object\('resultado', 'vencido'\);/);
+  assert.match(corregir, /if v_version is distinct from p_version then\s+return jsonb_build_object\('resultado', 'ya_corregida'/);
+  assert.match(corregir, /if v_fecha > public\.hoy_colombia\(\) then/);
+  // CB-24 · El mismo guardado es un ok, y va antes del plazo y de la versión (no hay nada que cambiar).
+  // Cada uno tiene que estar (indexOf > 0): si faltara uno, la comparación daría verde sola (PYA tanda 11).
+  const [igual, vencido, version] = ['if v_igual then', "'vencido'", "'ya_corregida'"].map((x) => corregir.indexOf(x));
+  assert.ok(igual > 0 && igual < vencido && vencido < version, 'igual, después el plazo, después la versión');
+  // RN-10 · Lo escrito se limpia igual que al llenarla (sin invisibles ni espacios de más).
+  assert.match(corregir, /v_lugar := public\.texto_limpio\(p_datos ->> 'lugar'\);/);
+  assert.match(corregir, /v_direccion := public\.texto_limpio\(p_datos ->> 'direccion'\);/);
+  assert.match(corregir, /v_relato := public\.texto_limpio\(p_datos ->> 'relato', true\);/);
+  assert.doesNotMatch(corregir, /estado = '|entrevistado_en =|entrevistado_por =/, 'no cambia el estado ni quién y cuándo la hizo');
+  assert.match(funcion13('se_puede_corregir'), /p_entrevistado_en is not null and p_entrevistado_en > now\(\) - interval '3 days'/);
+  for (const linea of [
+    'revoke execute on function public.corregir_entrevista(bigint, jsonb, integer) from public, anon;',
+    'grant execute on function public.corregir_entrevista(bigint, jsonb, integer) to authenticated;',
+  ]) {
+    assert.ok(SQL13.includes(linea), linea);
+    assert.ok(GLOBAL.includes(linea), `global.sql: ${linea}`);
+  }
+});
+
+test('RN-14 · CL-02 · cada corrección queda en el historial con los NOMBRES de los campos, nunca sus datos', () => {
+  assert.match(SQL13_SIN_COMENTARIOS, /alter table public\.historial drop constraint historial_accion_check;/);
+  assert.match(SQL13_SIN_COMENTARIOS, /alter table public\.historial add constraint historial_accion_check check \(accion in \([^)]*'pedido_sin_efecto', 'corregir'\)\);/);
+  const anotar = funcion13('anotar_estado');
+  const CAMPOS = ['edad', 'fecha_accidente', 'hora_accidente', 'lugar', 'direccion', 'telefono', 'tipo_declaracion', 'relato', 'placa', 'placa_no_sabe'];
+  // Se anota cuando cambia algún dato (no cuando cambia una columna que se puede poner a mano).
+  assert.match(anotar, /elsif old\.estado = 'entrevistado' and new\.estado = 'entrevistado' and \(\s+new\.edad, new\.fecha_accidente,[\s\S]*?\) is distinct from \(\s+old\.edad,/);
+  // PYA tanda 11 · Quién y cuándo, de la sesión y del reloj de la base: nunca de la fila (ni en Salió).
+  assert.match(anotar, /values \('corregir', \(select auth\.uid\(\)\), now\(\), new\.candidato_id, new\.id,/);
+  assert.match(anotar, /values \('salio', \(select auth\.uid\(\)\), new\.candidato_id, new\.id\);/);
+  assert.doesNotMatch(anotar, /new\.(corregido_por|corregido_en|salio_por)\b/);
+
+  // CL-02 · Lo que se guarda: la llave "campos" con los NOMBRES, armada solo con comparaciones.
+  const valores = anotar.slice(anotar.indexOf("values ('corregir'"), anotar.indexOf('end if;', anotar.indexOf("values ('corregir'")));
+  assert.match(valores, /jsonb_build_object\('campos', \(\s+select coalesce\(jsonb_agg\(c\.campo order by c\.orden\), '\[\]'::jsonb\)/);
+  const tuplas = [...valores.matchAll(/\((\d+), '(\w+)', old\.(\w+) is distinct from new\.(\w+)\)/g)];
+  assert.deepEqual(tuplas.map((t) => [Number(t[1]), t[2], t[3], t[4]]), CAMPOS.map((c, i) => [i + 1, c, c, c]), 'los 10 campos, cada uno comparado consigo mismo');
+  // Fuera de esas comparaciones no queda ningún dato de la fila, ni la fila entera.
+  const sinComparaciones = valores.replace(/old\.(\w+) is distinct from new\.\1/g, '');
+  assert.deepEqual([...new Set([...sinComparaciones.matchAll(/\b(?:old|new)\.(\w+)/g)].map((m) => m[1]))].sort(), ['candidato_id', 'id']);
+  assert.doesNotMatch(valores, /to_jsonb|row_to_json|hstore|jsonb_populate|json_build_object\(\s*'antes'/i);
+  assert.equal((valores.match(/jsonb_build_object\(/g) ?? []).length, 1, 'una sola llave: "campos"');
+});
+
+test('HU-11.2 · las pantallas leen quién la hizo y quién la corrigió, la versión y si se puede corregir', () => {
+  const ver = funcion13('ver_entrevista');
+  assert.match(ver, /'version', i\.version/);
+  assert.match(ver, /'entrevistado_por', pe\.nombre, 'entrevistado_en', i\.entrevistado_en,\s+'corregido_por', pco\.nombre, 'corregido_en', i\.corregido_en,/);
+  assert.match(ver, /'puede_corregir', i\.estado = 'entrevistado' and public\.se_puede_corregir\(i\.entrevistado_en\)/);
+  assert.match(ver, /security invoker/);
+  assert.match(funcion13('entrevistas_del_dia'), /'puede_corregir', public\.se_puede_corregir\(i\.entrevistado_en\)/);
+  for (const nombre of ['ver_entrevista', 'entrevistas_del_dia']) assert.doesNotMatch(funcion13(nombre), /security definer|insert |update |delete /, `${nombre} solo lee`);
+});
+
+// --- 14-ver-la-entrevista.sql (HU-14, tanda 12). En vivo: test-vivo/. ---
+
+test('HU-14.5 · ver_entrevista trae quién marcó Salió y cuándo, y sigue solo leyendo', () => {
+  const SQL14 = leer('database', '14-ver-la-entrevista.sql').split('\n').map((l) => l.replace(/--.*$/, '')).join('\n');
+  const ver = /create or replace function public\.ver_entrevista\([\s\S]*?\$\$;/.exec(SQL14)?.[0] ?? '';
+  assert.match(ver, /'salio_por', ps\.nombre, 'salio_en', i\.salio_en,/);
+  assert.match(ver, /left join public\.perfiles ps on ps\.id = i\.salio_por/);
+  assert.match(ver, /security invoker/);
+  assert.match(ver, /begin\s+if not \(select public\.es_cuenta_activa\(\)\) then/);
+  assert.doesNotMatch(ver, /security definer|insert |update |delete /, 'solo lee');
+  // Lo de HU-11 sigue ahí (este archivo reemplaza la función entera).
+  assert.match(ver, /'corregido_por', pco\.nombre, 'corregido_en', i\.corregido_en,/);
+  assert.match(ver, /'puede_corregir', i\.estado = 'entrevistado' and public\.se_puede_corregir\(i\.entrevistado_en\)/);
+  assert.ok(SQL14.includes('grant execute on function public.ver_entrevista(bigint) to authenticated;'));
+});

@@ -66,6 +66,34 @@ function columnasDe(cuerpo) {
   return { columnas, reglas };
 }
 
+/** Quita el " check (…)" de la definición de una columna (con sus paréntesis de adentro). */
+function quitarCheck(definicion) {
+  const inicio = definicion.toLowerCase().indexOf(' check (');
+  let profundidad = 0;
+  for (let i = inicio + ' check '.length; i < definicion.length; i += 1) {
+    if (definicion[i] === '(') profundidad += 1;
+    if (definicion[i] === ')') profundidad -= 1;
+    if (profundidad === 0) return (definicion.slice(0, inicio) + definicion.slice(i + 1)).trim();
+  }
+  throw new Error(`Paréntesis sin cerrar en: ${definicion}`);
+}
+
+/**
+ * "drop constraint": una regla con nombre se va de la tabla; la de una columna (Postgres la llama
+ * <tabla>_<columna>_check) se le quita a su columna. Si no está, falla: así nada se escapa.
+ */
+function quitarRegla(tabla, nombreTabla, nombre) {
+  const antes = tabla.reglas.length;
+  tabla.reglas = tabla.reglas.filter((regla) => !regla.toLowerCase().startsWith(`constraint ${nombre} `));
+  if (tabla.reglas.length < antes) return;
+  const prefijo = `${nombreTabla.toLowerCase()}_`;
+  const columna = nombre.startsWith(prefijo) && nombre.endsWith('_check') ? nombre.slice(prefijo.length, -'_check'.length) : null;
+  if (!columna || !/ check \(/i.test(tabla.columnas[columna] ?? '')) {
+    throw new Error(`La prueba no encuentra la regla ${nombre} de ${nombreTabla}`);
+  }
+  tabla.columnas[columna] = quitarCheck(tabla.columnas[columna]);
+}
+
 function aplicar(estado, sentencia) {
   let m;
   if ((m = /^create table public\.(\w+) \((.*)\)$/i.exec(sentencia))) {
@@ -74,6 +102,8 @@ function aplicar(estado, sentencia) {
     estado.tablas[m[1]].columnas[m[2].toLowerCase()] = `${m[2]} ${m[3]}`;
   } else if ((m = /^alter table public\.(\w+) drop column (?:if exists )?(\w+)/i.exec(sentencia))) {
     delete estado.tablas[m[1]].columnas[m[2].toLowerCase()];
+  } else if ((m = /^alter table public\.(\w+) drop constraint (?:if exists )?(\w+)$/i.exec(sentencia))) {
+    quitarRegla(estado.tablas[m[1]], m[1], m[2].toLowerCase());
   } else if ((m = /^alter table public\.(\w+) add (constraint \w+ .*)$/i.exec(sentencia))) {
     // Una regla agregada después queda igual que si estuviera al final del "create table".
     estado.tablas[m[1]].reglas.push(m[2]);

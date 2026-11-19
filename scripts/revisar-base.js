@@ -81,6 +81,7 @@ async function principal() {
     ['soltar_entrevista', { p_id: 0, p_desde: '2000-01-01T00:00:00Z' }],
     ['soltar_mis_entrevistas', {}],
     ['guardar_entrevista', { p_id: 0, p_datos: {} }],
+    ['corregir_entrevista', { p_id: 0, p_datos: {}, p_version: 0 }], // database/13 (HU-11)
     ['marcar_salio', { p_id: 0 }], // database/11 (HU-10, enmienda 6)
     ['deshacer_salio', { p_id: 0 }],
     ['estado_de_entrevista', { p_id: 0 }],

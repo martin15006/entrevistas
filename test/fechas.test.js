@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const {
-  hoyBogota, horaBogota, esFechaIso, desdeFechaCorta, fechaCorta, diaEnLetras, fechaIsoDesdeCelda,
+  hoyBogota, horaBogota, esFechaIso, desdeFechaCorta, fechaCorta, fechaYHora, diaEnLetras, fechaIsoDesdeCelda,
 } = require('../lib/fechas');
 
 // 03:30 en UTC del 7 de noviembre = 22:30 del 6 de noviembre en Colombia (UTC-5).
@@ -63,4 +63,12 @@ test('base · la fecha de ingreso se lee venga como texto o como fecha de Excel'
   assert.equal(fechaIsoDesdeCelda('2026-10-'), null);
   assert.equal(fechaIsoDesdeCelda(''), null);
   assert.equal(fechaIsoDesdeCelda(new Date('no')), null);
+});
+
+test('HU-11.2 · fechaYHora: "DD/MM/AAAA HH:MM" en Colombia, también si en UTC ya es el otro día', () => {
+  assert.equal(fechaYHora('2026-11-07T03:30:00Z'), '06/11/2026 22:30');
+  assert.equal(fechaYHora('2026-11-07T14:00:00.123456+00:00'), '07/11/2026 09:00');
+  assert.equal(fechaYHora(null), '');
+  assert.equal(fechaYHora(undefined), '');
+  assert.equal(fechaYHora('no es una hora'), '');
 });

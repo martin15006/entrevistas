@@ -2,7 +2,7 @@
 
 // HU-05 · Ver los candidatos por servicio. HU-06 · Decidir en verde o rojo.
 // GET  /revision?dia=AAAA-MM-DD   la revisión de ese día (sin día: el censo más reciente)
-// POST /revision/decidir          verde, rojo o "Cambiar decisión" (con pedir=1: "Pedir el rojo", HU-06.6)
+// POST /revision/decidir          verde, rojo o "Cambiar decisión" (con pedir=1: pedirle el rojo a quien la hace, HU-06.6)
 // Los botones son formularios de verdad: sin JavaScript funcionan recargando la página, y
 // con JavaScript (public/js/revision.js) deciden sin recargar (HU-06.2 y 06.3).
 // La base decide quién gana si dos personas tocan a la vez (CB-16), rechaza cambiar una
@@ -23,7 +23,7 @@ function crearRutasDeRevision() {
 
   /**
    * Arma y muestra la página. aviso: un mensaje arriba de la lista (cuando no hay JavaScript).
-   * pregunta: HU-06.6 sin JavaScript, la pregunta de "Pedir el rojo" con su formulario.
+   * pregunta: HU-06.6 sin JavaScript, la pregunta de pedirle el rojo, con su formulario.
    */
   async function mostrar(req, res, { dia, aviso = null, pregunta = null, estado = 200 }) {
     const revision = armarRevision(await req.datos.revisionDelCenso(dia), { diaPedido: dia });
