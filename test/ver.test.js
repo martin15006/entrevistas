@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-14 · La pantalla para ver una entrevista y copiar sus campos, armada con lo que devuelve
-// ver_entrevista() (lib/ver.js). Sin base ni servidor. Todos los pacientes son inventados (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { armarVista } = require('../lib/ver');
@@ -24,12 +21,12 @@ test('HU-14.1 · HU-14.4 · cada campo con su nombre, su valor tal como se copia
   });
   assert.deepEqual(valores(v.campos), {
     edad: ['Edad', '34', true],
-    fecha_accidente: ['Fecha del accidente', '10/11/2026', true], // HU-14.4: DD/MM/AAAA
-    hora_accidente: ['Hora del accidente', '18:40', true], // HU-14.4: HH:MM
+    fecha_accidente: ['Fecha del accidente', '10/11/2026', true],
+    hora_accidente: ['Hora del accidente', '18:40', true],
     lugar: ['Lugar del accidente', 'Calle 10 con carrera 5', true],
     direccion: ['Dirección de residencia', 'Barrio Prueba', true],
     telefono: ['Teléfono', '3001234567', true],
-    declaracion: ['Declaración', 'C/M - Venía en la moto.', true], // HU-14.4: "C/M - [relato]"
+    declaracion: ['Declaración', 'C/M - Venía en la moto.', true],
     placa: ['Placa', 'ABC12D', true],
   });
   assert.deepEqual(v.campos.map((c) => c.id), ['edad', 'fecha_accidente', 'hora_accidente', 'lugar', 'direccion', 'telefono', 'declaracion', 'placa'], 'en el orden del formulario');
@@ -44,10 +41,8 @@ test('HU-14.3 · un campo vacío muestra "—" y no tiene "Copiar"; la placa con
   assert.deepEqual(v.telefono, ['Teléfono', '—', false]);
   assert.deepEqual(v.placa, ['Placa', 'No sabe', false], 'aclaración de Martín, 2026-11-19');
   assert.deepEqual(valores(armarVista(hecha({ placa: null })).campos).placa, ['Placa', '—', false]);
-  // Una que salió: todo lo de la entrevista vacío, y la declaración también.
   const salio = valores(armarVista(hecha({ estado: 'salio', edad: null, fecha_accidente: null, lugar: null, tipo_declaracion: null, relato: null })).campos);
   assert.deepEqual([salio.edad[1], salio.fecha_accidente[1], salio.declaracion], ['—', '—', ['Declaración', '—', false]]);
-  // Algo que no es una fecha o una hora no se muestra como si lo fuera.
   const raro = valores(armarVista(hecha({ fecha_accidente: '2026-02-30', hora_accidente: '6pm' })).campos);
   assert.deepEqual([raro.fecha_accidente[1], raro.hora_accidente[1]], ['—', '—']);
 });
@@ -68,7 +63,6 @@ test('HU-14 · "Corregir" solo si todavía se puede, y "Volver" a la pestaña y 
   const salio = armarVista(hecha({ estado: 'salio', salio_en: '2026-11-13T04:30:00Z' }));
   assert.deepEqual([salio.corregirHref, salio.volver], [null, '/entrevistas?pestana=salieron&dia=2026-11-12'], 'el día en Colombia');
   assert.equal(armarVista(hecha({ estado: 'pendiente' })).volver, '/entrevistas');
-  // PYA tanda 12 · Si el enlace dijo de dónde venía, vuelve ahí (aunque la entrevista haya cambiado).
   assert.equal(armarVista(hecha({ estado: 'pendiente' }), { desde: 'salieron', dia: '2026-11-15' }).volver, '/entrevistas?pestana=salieron&dia=2026-11-15');
   assert.equal(armarVista(hecha(), { desde: 'entrevistados', dia: 'no' }).volver, '/entrevistas?pestana=entrevistados');
   assert.equal(armarVista(hecha(), { desde: 'otra', dia: '2026-11-15' }).volver, '/entrevistas?pestana=entrevistados&dia=2026-11-12', 'lo demás no se usa');

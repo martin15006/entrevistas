@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-08 · La pantalla "Entrevistas", de punta a punta con el servidor de prueba (Supabase y base
-// falsos). La consulta de verdad (database/09) se prueba en vivo (test-vivo/). Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -30,7 +27,6 @@ function preparar({ reloj = () => AHORA } = {}) {
   const app = crearApp(CONFIG, { clientes: falso.clientes, fabricaDeDatos: falsa.fabrica, reloj });
   const sembrar = (fecha, filas) => falsa.fabrica(null).guardarCenso(fecha, filas);
   const candidato = (fecha, cedula) => [...falsa.base.censos.get(fecha).candidatos.values()].find((c) => c.cedula === cedula);
-  /** Decide en verde y devuelve la entrevista (para ponerle estado, "en curso"…). */
   const verde = (fecha, cedula, por = 'id-ana') => {
     const c = candidato(fecha, cedula);
     falsa.decidirComo(c.id, 'entrevistar', por);
@@ -103,12 +99,10 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron: las hechas HOY, cada un
   const { app, sembrar, verde } = preparar();
   await sembrar('2026-11-05', [paciente(1, 'UCI')]);
   await sembrar('2026-11-06', [paciente(3, 'UCI'), paciente(4, 'UCI'), paciente(5, 'UCI')]);
-  // Del censo del 05/11, pero entrevistada HOY (07/11) a las 08:00 en Colombia.
   const deHoy = Object.assign(verde('2026-11-05', '992001'), { estado: 'entrevistado', entrevistadoPor: 'id-beto', entrevistadoEn: '2026-11-07T13:00:00Z' });
-  // Del censo del 06/11, entrevistada el 06/11.
   Object.assign(verde('2026-11-06', '992003'), { estado: 'entrevistado', entrevistadoPor: 'id-ana', entrevistadoEn: '2026-11-06T15:30:00Z' });
   Object.assign(verde('2026-11-06', '992004'), { estado: 'salio', salioPor: 'id-beto', salioEn: '2026-11-07T14:05:00Z' });
-  verde('2026-11-06', '992005'); // sigue pendiente
+  verde('2026-11-06', '992005');
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     const hechas = (await nav.get('/entrevistas?pestana=entrevistados')).texto;
@@ -121,7 +115,6 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron: las hechas HOY, cada un
     assert.ok(hechas.includes('<span class="fila-entrevista__quien">Censo del 05/11/2026 · BETO PRUEBA · 08:00</span>'), 'hecha hoy, con su censo');
     assert.ok(!hechas.includes('PACIENTE 3 PRUEBA'), 'la del 06/11 se hizo otro día');
     assert.ok(!hechas.includes('<a class="fila-entrevista"'), 'la fila de una hecha no abre el formulario de llenar');
-    // HU-11.1 · Para cambiarla está "Corregir" (hecha hace 2 horas: dentro de los 3 días de la enmienda 9).
     assert.ok(hechas.includes(`<a class="boton boton--secundario fila-entrevista__accion" href="/entrevistas/${deHoy.id}/corregir">Corregir</a>`));
 
     const delSeis = (await nav.get('/entrevistas?pestana=entrevistados&dia=2026-11-06')).texto;
@@ -162,7 +155,8 @@ test('HU-08.4 · sin el censo de hoy (hora de Colombia) se ve el aviso con "Subi
 });
 
 test('HU-08.4 · RNF-15 · "hoy" es el de Colombia: a las 23:30 del 06/11 en Colombia ya es 07/11 en UTC', async () => {
-  const tarde = Date.parse('2026-11-07T04:30:00Z'); // 23:30 del 06/11 en Colombia
+  // 23:30 del 06/11 en Colombia.
+  const tarde = Date.parse('2026-11-07T04:30:00Z');
   const { app, sembrar } = preparar({ reloj: () => tarde });
   await sembrar('2026-11-06', []);
   await conServidor(app, async (servidor) => {
@@ -183,7 +177,8 @@ test('HU-08.6 · CB-27 · "En curso · [nombre]" si otra persona la abrió hace 
     assert.equal(cuantos(antes, /<span class="fila-entrevista__en-curso">En curso · BETO PRUEBA<\/span>/g), 1);
     assert.ok(!antes.includes('En curso · ANA PRUEBA'), 'la que abrió Ana misma no se le avisa a ella');
 
-    ahora = AHORA + 10 * 60 * 1000; // 15 minutos desde que Beto la abrió
+    // 15 minutos desde que Beto la abrió.
+    ahora = AHORA + 10 * 60 * 1000;
     const despues = (await nav.get('/entrevistas')).texto;
     assert.ok(!despues.includes('En curso'), 'a los 15 minutos desaparece (CB-27)');
   });

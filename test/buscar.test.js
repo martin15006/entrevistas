@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-13 · Buscar (lib/buscar.js): lo que escribe la persona, preparado como se guarda, y lo que se
-// muestra de cada resultado. Sin base ni servidor. Todos los pacientes son inventados (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { leerBusqueda, armarResultados, MINIMO, MAXIMO_LARGO } = require('../lib/buscar');
@@ -12,7 +9,6 @@ test('HU-13.1 · lo escrito se prepara como se guarda: el nombre sin tildes, ñ 
   assert.deepEqual(leerBusqueda('  Peña   ÁLVAREZ '), {
     texto: 'Peña ÁLVAREZ', corto: false, buscable: true, nombre: 'pena alvarez', cedula: 'PEÑAÁLVAREZ',
   });
-  // El nombre, exactamente como nombre_busqueda (el mismo normalizar que al subir el censo).
   assert.equal(leerBusqueda('MUÑOZ Ñúñez').nombre, normalizar('MUÑOZ Ñúñez'));
   assert.equal(leerBusqueda('1.023 456').cedula, '1023456', 'enmienda 10: sin puntos ni espacios');
   assert.equal(leerBusqueda('99,001 23').cedula, '9900123', 'ni comas (como limpiarCedula)');
@@ -82,7 +78,6 @@ test('HU-13.2 · cada resultado: "NOMBRE · cédula", "Estado · Servicio · Cam
 test('HU-13.3 · sin coincidencias: "No hay entrevistas con «[texto]»." con lo escrito tal cual', () => {
   const v = armarResultados({ filas: [], hay_mas: false }, leerBusqueda(' <b>zz%_ '));
   assert.deepEqual([v.mensaje, v.anuncio, v.resultados], ['No hay entrevistas con «<b>zz%_».', 'No hay entrevistas con «<b>zz%_».', []]);
-  // Lo que no se pudo preguntar a la base (solo tildes sueltas) tampoco tiene resultados.
   assert.equal(armarResultados(null, leerBusqueda(String.fromCharCode(0x301).repeat(3))).resultados.length, 0);
 });
 

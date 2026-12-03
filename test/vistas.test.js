@@ -19,7 +19,6 @@ function todasLasVistas(carpeta = VISTAS) {
 }
 
 test('CL-03 · HU-02.11 · el usuario normal no ve "Usuarios" en el menú; el administrador sí', async () => {
-  // La pantalla de inicio (Entrevistas, HU-08) vacía: aquí solo importa el menú.
   const vista = armarEntrevistas(null, { hoy: '2026-11-12', ahora: Date.now() });
   const usuario = await render('entrevistas.ejs', { cuenta: { nombre: 'ANA PRUEBA', rol: 'usuario' }, csrf: 't', vista });
   assert.ok(usuario.includes('href="/entrevistas"'));

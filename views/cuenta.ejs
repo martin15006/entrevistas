@@ -1,0 +1,51 @@
+<% const d = locals.datos; -%>
+<%- include('partes/arriba', { titulo: 'Mi cuenta', pagina: 'cuenta', estilos: ['cuenta'] }) %>
+    <section class="mi-cuenta" aria-labelledby="titulo-mi-cuenta">
+      <h1 id="titulo-mi-cuenta">Mi cuenta</h1>
+
+      <% if (locals.temporal) { %>
+        <p class="aviso" role="status"><%= locals.temporal %></p>
+      <% } %>
+      <% if (locals.aviso) { %>
+        <p class="aviso aviso--exito" role="status"><%= locals.aviso %></p>
+      <% } %>
+
+      <dl class="mi-cuenta__datos">
+        <div>
+          <dt>Nombre</dt>
+          <dd><%= d.nombre %></dd>
+        </div>
+        <div>
+          <dt>Correo</dt>
+          <dd><%= d.correo %></dd>
+        </div>
+        <div>
+          <dt>Rol</dt>
+          <dd><%= d.rol %></dd>
+        </div>
+      </dl>
+
+      <form class="formulario mi-cuenta__formulario" method="post" action="/cuenta" novalidate>
+        <h2 class="mi-cuenta__subtitulo">Cambiar mi contraseña</h2>
+        <% if (locals.error) { %>
+          <p class="aviso aviso--error" role="alert"><%= locals.error %></p>
+        <% } %>
+        <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+        <label class="campo">
+          <span class="campo__nombre">Contraseña actual</span>
+          <input type="password" name="actual" maxlength="200" autocomplete="current-password" required>
+        </label>
+        <label class="campo">
+          <span class="campo__nombre">Contraseña nueva</span>
+          <input type="password" name="nueva" minlength="8" maxlength="72" autocomplete="new-password" required>
+        </label>
+        <label class="campo">
+          <span class="campo__nombre">Repite la contraseña nueva</span>
+          <input type="password" name="repetida" minlength="8" maxlength="72" autocomplete="new-password" required>
+        </label>
+        <div class="acciones">
+          <button type="submit" class="boton">Cambiar</button>
+        </div>
+      </form>
+    </section>
+<%- include('partes/abajo') %>

@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-13.5 · El sobre cerrado (lib/sobre.js): lo que va en la dirección de la página no se puede leer
-// ni cambiar, vence, y un sobre de un uso no sirve para otro. Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { cerrarSobre, abrirSobre, FORMA } = require('../lib/sobre');
@@ -26,7 +23,8 @@ test('HU-13.5 · se abre con la misma clave y el mismo propósito, y no deja ver
 });
 
 test('HU-13.5 · PYA tanda 13 · todos los sobres miden lo mismo (720): el largo no delata lo buscado', () => {
-  const cuenta = '123e4567-e89b-12d3-a456-426614174000'; // como un id de Supabase
+  // Como un id de Supabase.
+  const cuenta = '123e4567-e89b-12d3-a456-426614174000';
   const largos = ['abc', '9900123456', String.fromCodePoint(0x1F600).repeat(100), '"\\'.repeat(50)]
     .map((t) => cerrarSobre({ t, c: cuenta }, opciones));
   assert.deepEqual(largos.map((s) => s.length), [720, 720, 720, 720]);

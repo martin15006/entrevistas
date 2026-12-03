@@ -1,0 +1,57 @@
+<%# La página de cada acción, para cuando no hay JavaScript (con JavaScript se hace en el modal de la lista). -%>
+<% const a = locals.accion; const v = a.valores; -%>
+<%- include('partes/arriba', { titulo: a.titulo, pagina: 'usuarios', estilos: ['usuarios-accion'] }) %>
+    <section class="cuenta-accion" aria-labelledby="titulo-cuenta-accion">
+      <h1 id="titulo-cuenta-accion"><%= a.titulo %></h1>
+      <% if (a.pregunta) { %>
+        <p class="cuenta-accion__pregunta"><%= a.pregunta %></p>
+      <% } %>
+      <% if (a.error) { %>
+        <p class="aviso aviso--error" role="alert"><%= a.error %></p>
+      <% } %>
+
+      <% if (a.formulario) { %>
+      <form class="formulario" method="post" action="<%= a.direccion %>" novalidate>
+        <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+        <% if (a.campos.includes('nombre')) { %>
+          <label class="campo">
+            <span class="campo__nombre">Nombre</span>
+            <input type="text" name="nombre" value="<%= v.nombre %>" maxlength="120" autocomplete="off" required>
+          </label>
+        <% } %>
+        <% if (a.campos.includes('correo')) { %>
+          <label class="campo">
+            <span class="campo__nombre">Correo</span>
+            <input type="email" name="correo" value="<%= v.correo %>" maxlength="254" autocomplete="off"
+                   inputmode="email" autocapitalize="none" spellcheck="false" required>
+          </label>
+        <% } %>
+        <% if (a.campos.includes('rol')) { %>
+          <label class="campo">
+            <span class="campo__nombre">Rol</span>
+            <select name="rol">
+              <option value="usuario"<% if (v.rol === 'usuario') { %> selected<% } %>>Usuario</option>
+              <option value="administrador"<% if (v.rol === 'administrador') { %> selected<% } %>>Administrador</option>
+            </select>
+          </label>
+        <% } %>
+        <% if (a.campos.includes('contrasena')) { %>
+          <label class="campo">
+            <span class="campo__nombre"><%= a.etiquetaContrasena %></span>
+            <input type="password" name="contrasena" minlength="8" maxlength="72" autocomplete="new-password" required>
+          </label>
+        <% } %>
+        <label class="campo">
+          <span class="campo__nombre"><%= a.textos.pedirContrasena %></span>
+          <input type="password" name="confirmar" maxlength="200" autocomplete="current-password" required>
+        </label>
+        <div class="acciones">
+          <button type="submit" class="boton"><%= a.boton %></button>
+          <a class="boton boton--secundario" href="/usuarios"><%= a.textos.cancelar %></a>
+        </div>
+      </form>
+      <% } else { %>
+        <p><a class="boton boton--secundario" href="/usuarios">Volver</a></p>
+      <% } %>
+    </section>
+<%- include('partes/abajo') %>

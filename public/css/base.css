@@ -1,19 +1,6 @@
 /*
-  BASE (CL-12): lo que vale para TODAS las pantallas: los colores, las letras y los tamaños (variables),
-  el reset, el foco y el movimiento reducido. Lo carga cada página primero.
-
-  Cómo están organizados los estilos (CL-12):
-  - base.css          variables, reset y reglas globales. Un color o un tamaño nuevo se agrega aquí, como
-                      variable, y se usa con var(--nombre) en los demás archivos.
-  - componentes.css   lo que comparten varias pantallas: menú, botones, campos, avisos. Si una clase la
-                      usa más de una pantalla, va aquí, una sola vez.
-  - paginas/<pantalla>.css   lo de UNA pantalla, y solo sus clases (la prueba test/estilos.test.js lo vigila).
-  Cada vista declara su archivo al incluir el encabezado: include('partes/arriba', { …, estilos: ['censo'] }).
-  Una pantalla nueva nace con su archivo en paginas/. Nada de estilos en línea (CL-05, por la CSP).
-
-  Estilos PROVISIONALES (RNF-12): el diseño definitivo se hace al final, con su propia identidad.
-  Primero celular (CL-07): todo funciona desde 360 px sin desplazarse de lado, y lo que se toca mide al
-  menos 44 px de alto.
+  Cómo están los estilos: base.css (variables y reglas globales), componentes.css (lo que comparten
+  varias pantallas) y paginas/<pantalla>.css (solo las clases de esa pantalla). Nada de estilos en línea, por la CSP.
 */
 
 :root {
@@ -44,7 +31,8 @@
 
 body {
   margin: 0;
-  font-size: 1rem; /* 16 px: así el celular no hace zoom solo al tocar un campo */
+  /* 16 px: así el celular no hace zoom solo al tocar un campo. */
+  font-size: 1rem;
 }
 
 h1 {

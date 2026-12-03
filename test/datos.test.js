@@ -1,13 +1,9 @@
 'use strict';
 
-// lib/datos.js · La puerta a la base: si la base se trabó un instante con otra persona (40P01) o algo
-// cambió en el medio (40001), deshizo todo lo de esa llamada y se intenta otra vez, una sola (PYA tanda 10).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearDatos } = require('../lib/datos');
 
-/** Un cliente que responde, en orden, lo que se le dé (y cuenta las llamadas). */
 function clienteQueResponde(...respuestas) {
   const llamadas = [];
   return {

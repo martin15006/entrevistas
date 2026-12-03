@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-01 · Iniciar y cerrar sesión, con un Supabase de mentira (sin internet).
-// Las cuentas y contraseñas son inventadas, solo para estas pruebas (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -22,7 +19,6 @@ const cuentas = () => [
   { id: 'id-sin', correo: 'sin@prueba.test', contrasena: 'clave-sin-123', perfil: null },
 ];
 
-/** Arma la app con el Supabase de mentira y un reloj que la prueba controla. */
 function preparar() {
   const falso = crearSupabaseFalso(cuentas());
   const reloj = { ahora: 1_000_000_000_000 };
@@ -43,7 +39,7 @@ test('HU-01.1 · sin sesión, las páginas del sistema llevan a "Iniciar sesión
     assert.equal(entrevistas.estado, 303);
     assert.equal(entrevistas.ubicacion, '/login');
     const raiz = await nav.get('/');
-    assert.equal(raiz.ubicacion, '/login'); // todo pide sesión: "/" lleva directo al login
+    assert.equal(raiz.ubicacion, '/login');
 
     const login = await nav.get('/login');
     assert.equal(login.estado, 200);
@@ -128,7 +124,8 @@ test('HU-02.6 · si desactivan la cuenta con la sesión abierta, en su siguiente
     await entrar(nav, 'ana@prueba.test', 'clave-ana-123');
     assert.equal((await nav.get('/entrevistas')).estado, 200);
 
-    falso.cuentas.find((c) => c.id === 'id-ana').perfil.activo = false; // el admin la desactiva
+    // El admin la desactiva.
+    falso.cuentas.find((c) => c.id === 'id-ana').perfil.activo = false;
     const siguiente = await nav.get('/entrevistas');
     assert.equal(siguiente.estado, 303);
     assert.equal(siguiente.ubicacion, '/login?motivo=desactivada');
@@ -158,10 +155,12 @@ test('HU-01.6 · tras 8 horas sin uso, la siguiente acción lleva al login con e
     const nav = crearNavegador(base);
     await entrar(nav, 'ana@prueba.test', 'clave-ana-123');
 
-    reloj.ahora += OCHO_HORAS - 1; // 1 ms antes de las 8 horas: sigue adentro (y cuenta como uso)
+    // 1 ms antes de las 8 horas: sigue adentro (y cuenta como uso).
+    reloj.ahora += OCHO_HORAS - 1;
     assert.equal((await nav.get('/entrevistas')).estado, 200);
 
-    reloj.ahora += OCHO_HORAS; // exactamente 8 horas desde ese último uso: afuera
+    // Exactamente 8 horas desde ese último uso: afuera.
+    reloj.ahora += OCHO_HORAS;
     const fuera = await nav.get('/entrevistas');
     assert.equal(fuera.estado, 303);
     assert.equal(fuera.ubicacion, '/login?motivo=inactividad');
@@ -177,9 +176,7 @@ test('HU-01.6 · RNF-07 · la marca de actividad no se puede falsificar ni usar 
   assert.equal(LIMITE_INACTIVIDAD_MS, OCHO_HORAS);
   assert.equal(sigueActiva(marca, ahora + OCHO_HORAS - 1, clave, 'id-ana'), true);
   assert.equal(sigueActiva(marca, ahora + OCHO_HORAS, clave, 'id-ana'), false);
-  // La marca de Ana no sirve con la sesión de Luis (PYA tanda 3).
   assert.equal(sigueActiva(marca, ahora, clave, 'id-luis'), false);
-  // Cambiarle la hora a la marca (para "rejuvenecerla") rompe la firma.
   const [, firma] = marca.split('.');
   assert.equal(sigueActiva(`${ahora + OCHO_HORAS}.${firma}`, ahora + OCHO_HORAS, clave, 'id-ana'), false);
   assert.equal(sigueActiva(crearMarca(ahora, 'otra-clave-de-firma-de-32-caracteres!', 'id-ana'), ahora, clave, 'id-ana'), false);
@@ -195,7 +192,6 @@ test('HU-01.6 · con la marca de otra cuenta, la sesión se cierra (no sirve mez
     const luis = crearNavegador(base);
     await entrar(ana, 'ana@prueba.test', 'clave-ana-123');
     await entrar(luis, 'luis@prueba.test', 'clave-luis-123');
-    // Ana se queda con la sesión de Luis, pero con su propia marca de actividad.
     ana.cookies.set('sb-falso', luis.cookies.get('sb-falso'));
     const respuesta = await ana.get('/entrevistas');
     assert.equal(respuesta.ubicacion, '/login?motivo=inactividad');
@@ -215,11 +211,10 @@ test('CB-28 · tras 5 contraseñas equivocadas, esa cuenta se frena 15 minutos (
     assert.ok(sexto.texto.includes('Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.'));
     assert.equal(falso.registro.entradas, 5, 'el sexto ni le preguntó a Supabase');
 
-    // Otra cuenta, desde otro lado, sigue entrando (el freno es de ESA cuenta).
-    // (Todas las pruebas salen del mismo equipo: van 5 de 20, así que el equipo no está frenado.)
     assert.equal((await entrar(crearNavegador(base), 'luis@prueba.test', 'clave-luis-123')).ubicacion, '/entrevistas');
 
-    reloj.ahora += 15 * 60 * 1000; // pasan 15 minutos
+    // Pasan 15 minutos.
+    reloj.ahora += 15 * 60 * 1000;
     assert.equal((await entrar(crearNavegador(base), 'ana@prueba.test', 'clave-ana-123')).ubicacion, '/entrevistas');
   });
 });
@@ -229,7 +224,6 @@ test('CB-28 · con 4 equivocadas y luego la correcta, entra, y la cuenta vuelve 
   await conServidor(app, async (base) => {
     for (let i = 1; i <= 4; i += 1) await entrar(crearNavegador(base), 'ana@prueba.test', `mala-${i}`);
     assert.equal((await entrar(crearNavegador(base), 'ana@prueba.test', 'clave-ana-123')).ubicacion, '/entrevistas');
-    // Volvió a cero: otras 4 equivocadas todavía no la frenan.
     for (let i = 1; i <= 4; i += 1) await entrar(crearNavegador(base), 'ana@prueba.test', `mala-${i}`);
     assert.equal((await entrar(crearNavegador(base), 'ana@prueba.test', 'clave-ana-123')).ubicacion, '/entrevistas');
   });
@@ -238,7 +232,6 @@ test('CB-28 · con 4 equivocadas y luego la correcta, entra, y la cuenta vuelve 
 test('CB-28 · tras 20 contraseñas equivocadas desde el mismo equipo, se frena ese equipo', async () => {
   const { app, falso } = preparar();
   await conServidor(app, async (base) => {
-    // 20 intentos con correos distintos (ninguna cuenta llega a 5).
     for (let i = 1; i <= 20; i += 1) {
       assert.equal((await entrar(crearNavegador(base), `nadie-${i}@prueba.test`, 'mala')).estado, 401, `intento ${i}`);
     }
@@ -249,12 +242,12 @@ test('CB-28 · tras 20 contraseñas equivocadas desde el mismo equipo, se frena 
 });
 
 test('HU-01.5 · si Supabase falla al cerrar la sesión, el servidor la cierra con su llave y borra las cookies', async (t) => {
-  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'error', () => { });
   const { app, falso } = preparar();
   await conServidor(app, async (base) => {
     const nav = crearNavegador(base);
     await entrar(nav, 'ana@prueba.test', 'clave-ana-123');
-    await nav.get('/entrevistas'); // la persona está en una página (con el token nuevo de después de entrar)
+    await nav.get('/entrevistas');
     falso.registro.cierreFalla = true;
     const salir = await nav.post('/salir');
     assert.equal(salir.ubicacion, '/login');
@@ -275,7 +268,7 @@ test('RNF-03 · todo pide sesión por defecto: sin sesión, ni una página que n
     await entrar(nav, 'ana@prueba.test', 'clave-ana-123');
     const conSesion = await nav.get('/no-existe');
     assert.equal(conSesion.estado, 404);
-    assert.equal(conSesion.cabeceras.get('cache-control'), 'no-store'); // la página de aviso también lleva el token
+    assert.equal(conSesion.cabeceras.get('cache-control'), 'no-store');
     assert.ok(conSesion.texto.includes('No encontramos esa página.'));
   });
 });
@@ -340,7 +333,7 @@ test('base · un aviso desconocido en /login no muestra nada raro', async () => 
 });
 
 test('base · si Supabase no responde al entrar, se ve un mensaje general', async (t) => {
-  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'error', () => { });
   const { app, falso } = preparar();
   falso.registro.caido = true;
   await conServidor(app, async (base) => {

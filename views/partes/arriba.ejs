@@ -1,17 +1,11 @@
-<%#
-  Comienzo de toda página. Recibe: titulo, pagina (para marcar el menú), estilos (los archivos de
-  public/css/paginas/ de esa pantalla, sin ".css": CL-12) y, si hay sesión, cuenta ({ nombre, rol }).
-  csrf llega solo desde res.locals.
-  CL-05: los datos siempre con la etiqueta que escapa (la del signo igual) y entre comillas;
-  nada de scripts ni estilos en línea, por la CSP.
--%>
+<%# Los datos siempre escapados (la etiqueta del signo igual) y entre comillas; nada de scripts ni estilos en línea, por la CSP. -%>
 <!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= locals.titulo || 'Entrevistas' %> · Entrevistas</title>
-  <%# CL-12: primero lo común, después lo de la pantalla (así la pantalla puede ajustar lo común). %>
+  <%# Primero lo común, después lo de la pantalla. %>
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/componentes.css">
   <% for (const hoja of (locals.estilos || [])) { %>
@@ -26,12 +20,14 @@
         const enlaces = [
           { href: '/entrevistas', texto: 'Entrevistas', clave: 'entrevistas' },
           { href: '/censo', texto: 'Censo', clave: 'censo' },
-          { href: '/revision', texto: 'Revisión', clave: 'revision' }, // HU-05.1
+          { href: '/revision', texto: 'Revisión', clave: 'revision' },
           { href: '/buscar', texto: 'Buscar', clave: 'buscar' },
         ];
-        // CL-03 y HU-02.11: el usuario normal ni siquiera ve la opción de administrador.
+        // El usuario normal ni siquiera ve la opción de administrador.
         if (locals.cuenta.rol === 'administrador') enlaces.push({ href: '/usuarios', texto: 'Usuarios', clave: 'usuarios' });
         enlaces.push({ href: '/cuenta', texto: 'Mi cuenta', clave: 'cuenta' });
+        // Con la contraseña temporal el menú solo deja cerrar sesión.
+        if (locals.cuenta.contrasenaTemporal) enlaces.length = 0;
       %>
       <nav class="navegacion" aria-label="Principal">
         <ul>

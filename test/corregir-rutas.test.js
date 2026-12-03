@@ -1,9 +1,5 @@
 'use strict';
 
-// HU-11 · Corregir una entrevista guardada (enmienda 9), de punta a punta con el servidor de prueba
-// (Supabase y base falsos). La función de verdad (database/13) se prueba en vivo.
-// Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -24,7 +20,6 @@ const cuentas = () => [
   { id: 'id-beto', correo: 'beto@prueba.test', contrasena: 'clave-beto-123', perfil: { nombre: 'BETO PRUEBA', rol: 'usuario', activo: true } },
 ];
 
-/** Lo que escribió Beto al hacerla. */
 const escrito = (extra = {}) => ({
   edad: '34', fecha_accidente: '2026-11-06', hora_accidente: '18:40', lugar: 'Calle 10 con carrera 5',
   direccion: 'Barrio Prueba', telefono: '3001234567', tipo_declaracion: 'C/M', relato: 'Venía en la moto.', placa: 'ABC12D', ...extra,
@@ -75,7 +70,6 @@ test('HU-11.1 · en Entrevistados, "Corregir" abre el formulario con sus datos, 
     const t = pagina.texto;
     assert.ok(t.includes('<title>Corregir entrevista · Entrevistas</title>'));
     assert.ok(t.includes('<h1 id="titulo-entrevista">Corregir entrevista</h1>'));
-    // HU-11.2 · quién la hizo y cuándo (todavía nadie la corrigió).
     assert.ok(t.includes('<p class="entrevista__hecha">Hecha por BETO PRUEBA el 07/11/2026 09:00</p>'));
     assert.ok(t.includes(`<form id="entrevista" class="formulario entrevista__formulario" method="post" action="/entrevistas/${hecha.id}/corregir" novalidate`));
     assert.ok(t.includes('data-modo="corregir"'));
@@ -85,7 +79,6 @@ test('HU-11.1 · en Entrevistados, "Corregir" abre el formulario con sus datos, 
     assert.ok(t.includes('<a id="volver" class="boton boton--secundario" href="/entrevistas?pestana=entrevistados&amp;dia=2026-11-07">Volver</a>'));
     assert.ok(!t.includes('id="salio"'), 'una hecha no "sale"');
     assert.ok(!t.includes('id="pedido-rojo"'), 'ni tiene pedido de rojo');
-    // Abrirla como para llenarla dice que ya no está pendiente, con el enlace para corregirla.
     const comoLlenar = (await nav.get(`/entrevistas/${hecha.id}`)).texto;
     assert.ok(comoLlenar.includes('Esta entrevista ya no está pendiente.'));
     assert.ok(comoLlenar.includes(`<a class="boton" href="/entrevistas/${hecha.id}/corregir">Corregir</a>`));
@@ -97,7 +90,7 @@ test('HU-11.1 · al guardar: "Cambios guardados." en Entrevistados de ese día, 
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     await nav.get(`/entrevistas/${hecha.id}/corregir`);
-    adelantar(HORA); // Ana la corrige a las 11:00
+    adelantar(HORA);
     const respuesta = await corregir(nav, hecha, { telefono: '3109998877' });
     const ir = `/entrevistas?pestana=entrevistados&dia=2026-11-07&corregida=${hecha.id}`;
     assert.deepEqual(json(respuesta), { ok: true, ir });
@@ -107,16 +100,13 @@ test('HU-11.1 · al guardar: "Cambios guardados." en Entrevistados de ese día, 
 
     const vuelta = (await nav.get(ir)).texto;
     assert.ok(vuelta.includes('<p class="aviso aviso--exito" role="status">Cambios guardados.</p>'));
-    // PYA tanda 11 · El aviso solo sale si esa entrevista de verdad está hecha (no con cualquier enlace).
     for (const otro of [String(pendiente.id), '999999', 'abc', '1']) {
       assert.ok(!(await nav.get(`/entrevistas?pestana=entrevistados&corregida=${otro}`)).texto.includes('Cambios guardados.'), otro);
     }
-    // HU-11.2 · Ahora dice quién la corrigió.
     const otraVez = (await nav.get(`/entrevistas/${hecha.id}/corregir`)).texto;
     assert.ok(otraVez.includes('<p class="entrevista__hecha">Hecha por BETO PRUEBA el 07/11/2026 09:00 · Corregida por ANA PRUEBA el 07/11/2026 11:00</p>'));
     assert.ok(otraVez.includes('<input type="hidden" name="version" value="3">'));
 
-    // Sin JavaScript, lo mismo con una redirección.
     const sinJs = await corregir(nav, hecha, { telefono: '3200000000' }, '3', {});
     assert.deepEqual([sinJs.estado, sinJs.ubicacion], [303, ir]);
   });
@@ -135,7 +125,6 @@ test('HU-11.1 · las mismas validaciones de HU-09: no se guarda nada y cada camp
     assert.equal(base.correcciones.length, 0, 'ni llegó a la base');
     assert.equal(hecha.datos.edad, 34);
 
-    // Sin JavaScript: la página vuelve con lo escrito, el error bajo el campo y la MISMA versión.
     const pagina = await corregir(nav, hecha, { edad: '' }, '2', {});
     assert.equal(pagina.estado, 422);
     assert.ok(pagina.texto.includes('<p id="error-edad" class="campo__error">Falta este dato.</p>'));
@@ -148,7 +137,7 @@ test('CB-17 · si otra persona la corrigió mientras tanto, gana la primera; CB-
   const { app, hecha } = await preparar();
   await conServidor(app, async (servidor) => {
     const ana = await entrar(servidor);
-    await ana.get(`/entrevistas/${hecha.id}/corregir`); // Ana la abre con la versión 2
+    await ana.get(`/entrevistas/${hecha.id}/corregir`);
     const beto = await entrar(servidor, 'beto');
     await beto.get(`/entrevistas/${hecha.id}/corregir`);
     assert.equal(json(await corregir(beto, hecha, { lugar: 'Calle 11' })).ok, true, 'Beto guarda primero');
@@ -156,23 +145,22 @@ test('CB-17 · si otra persona la corrigió mientras tanto, gana la primera; CB-
     const deAna = await corregir(ana, hecha, { lugar: 'Calle 12' });
     assert.deepEqual([deAna.estado, json(deAna)], [409, { error: 'BETO PRUEBA guardó esta entrevista hace un momento. Recarga para ver sus datos.', codigo: 'ya_corregida' }]);
     assert.equal(hecha.datos.lugar, 'Calle 11', 'no se pisó lo de Beto');
-    // Sin JavaScript: la página vuelve con lo que Ana escribió y el aviso.
     const pagina = await corregir(ana, hecha, { lugar: 'Calle 12' }, '2', {});
     assert.equal(pagina.estado, 409);
     assert.ok(pagina.texto.includes('BETO PRUEBA guardó esta entrevista hace un momento. Recarga para ver sus datos.'));
     assert.ok(pagina.texto.includes('value="Calle 12"'), 'lo escrito sigue ahí');
 
-    // CB-24 · El mismo guardado de Beto otra vez (con su versión vieja): ok, sin cambiar nada.
     assert.equal(json(await corregir(beto, hecha, { lugar: 'Calle 11' })).ok, true);
     assert.equal(hecha.version, 3);
   });
 });
 
 test('Enmienda 9 · pasados 3 días ya no se corrige: la fila lo dice, la página lo dice y el servidor no lo deja', async () => {
-  // Se hizo hace 71:59 (todavía se puede); después, hace 72:00 (ya no). El reloj no se adelanta:
-  // adelantarlo 3 días cerraría la sesión por inactividad (HU-01.6).
+  // Se hizo hace 71:59 (todavía se puede) y después hace 72:00 (ya no).
+  // El reloj no se adelanta: adelantarlo 3 días cerraría la sesión por inactividad.
   const { app, hecha } = await preparar({ hecha: new Date(AHORA - 72 * HORA + 60 * 1000).toISOString() });
-  const dia = '2026-11-04'; // en Colombia, el día en que se hizo
+  // En Colombia, el día en que se hizo.
+  const dia = '2026-11-04';
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     assert.ok((await nav.get(`/entrevistas?pestana=entrevistados&dia=${dia}`)).texto.includes(`/entrevistas/${hecha.id}/corregir`));

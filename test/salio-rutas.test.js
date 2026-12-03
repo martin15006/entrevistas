@@ -1,9 +1,5 @@
 'use strict';
 
-// HU-10 · Marcar que el paciente salió y deshacerlo (enmienda 6), de punta a punta con el servidor de
-// prueba (Supabase y base falsos). Las funciones de verdad (database/11) se prueban en vivo.
-// Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -62,7 +58,7 @@ test('HU-10.1 · cada pendiente y el formulario tienen "Salió", que pregunta an
     assert.ok(lista.includes('<script src="/js/dialogo.js" defer></script>'));
     const formulario = (await nav.get(`/entrevistas/${e.id}`)).texto;
     assert.match(formulario, new RegExp(`<a id="salio" class="boton boton--secundario" href="/entrevistas/${e.id}/salio" data-confirmar`));
-    // HU-06.7 · El lugar de la pregunta del pedido está siempre, escondido mientras no hay pedido (PYA tanda 10).
+    // El lugar de la pregunta del pedido está siempre, escondido mientras no hay pedido.
     assert.ok(formulario.includes('<div id="pedido-rojo" class="aviso entrevista__pedido" role="alert" hidden>'));
     assert.ok(formulario.includes(`<input type="hidden" name="volver" value="${e.id}">`));
   });
@@ -100,9 +96,7 @@ test('HU-10.1 · con JavaScript: Salió responde adónde ir; el aviso solo sale 
     await nav.get('/entrevistas');
     const respuesta = await nav.post(`/entrevistas/${e.id}/salio`, {}, JSON_ACCEPT);
     assert.deepEqual(json(respuesta), { ok: true, ir: `/entrevistas?salio=${e.id}` });
-    // CB-24 · el mismo toque otra vez: ok.
     assert.equal((await nav.post(`/entrevistas/${e.id}/salio`, {}, JSON_ACCEPT)).estado, 200);
-    // El aviso no se arma con un id que no salió.
     assert.ok(!(await nav.get(`/entrevistas?salio=${otra.id}`)).texto.includes('pasó a «Salieron»'));
     assert.ok(!(await nav.get('/entrevistas?salio=abc')).texto.includes('pasó a'));
   });
@@ -153,10 +147,11 @@ test('HU-10.2 · en Salieron, "Deshacer" pregunta y la devuelve a Pendientes con
 
 test('HU-10.2 · pasados 3 días ya no se puede deshacer: la fila lo dice y el servidor tampoco lo deja', async () => {
   const { app, verde } = await preparar();
-  // Se marcó hace 71:59 (todavía se puede); después, hace 72:00 (ya no). El reloj no se adelanta:
-  // adelantarlo 3 días cerraría la sesión por inactividad (HU-01.6).
+  // Se marcó hace 71:59 (todavía se puede) y después hace 72:00 (ya no).
+  // El reloj no se adelanta: adelantarlo 3 días cerraría la sesión por inactividad.
   const e = Object.assign(verde('994003'), { estado: 'salio', salioPor: 'id-beto', salioEn: new Date(AHORA - 72 * HORA + 60 * 1000).toISOString() });
-  const dia = '2026-11-04'; // en Colombia, el día en que se marcó
+  // En Colombia, el día en que se marcó.
+  const dia = '2026-11-04';
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     assert.ok((await nav.get(`/entrevistas?pestana=salieron&dia=${dia}`)).texto.includes(`/entrevistas/${e.id}/deshacer`));
@@ -186,7 +181,6 @@ test('Martín 2026-11-17 · un Salió de más de 3 días tampoco se cambia en Re
     assert.deepEqual([rojo.estado, json(rojo)], [409, { error: 'Salió hace más de 3 días: ya no se puede cambiar.', codigo: 'salio_bloqueado' }]);
     assert.deepEqual([candidato.decision, e.estado], ['entrevistar', 'salio'], 'no cambió nada');
 
-    // A las 71:59 todavía se puede (como Deshacer).
     e.salioEn = new Date(AHORA - 72 * HORA + 60 * 1000).toISOString();
     assert.ok(!(await nav.get('/revision?dia=2026-11-06')).texto.includes('Salió hace más de 3 días'));
   });

@@ -1,12 +1,8 @@
-/* PANTALLA · Subir censo (HU-04). Solo las clases de views/censo.ejs (CL-12). */
-
-/* CL-07: el resumen y la sección se achican hasta el ancho del celular (tanda 4). */
 .censo,
 .resumen {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* HU-04 · Resumen del censo antes de guardar. */
 .censo {
   display: grid;
   gap: 1rem;

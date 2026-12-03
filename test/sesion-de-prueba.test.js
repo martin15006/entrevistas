@@ -1,7 +1,5 @@
 'use strict';
 
-// scripts/sesion-de-prueba.js: pasar las cookies del login al formato de agent-browser.
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,7 +7,6 @@ const path = require('node:path');
 const os = require('node:os');
 const { cookiesParaElNavegador, CUENTAS, esDesarrollo, prepararCuenta } = require('../scripts/sesion-de-prueba');
 
-/** Un Supabase de administración de mentira donde ya existe una cuenta con el correo dado. */
 function adminConCuentaExistente(correo, id) {
   const registro = { cambiosDeContrasena: 0, perfiles: 0 };
   return {
@@ -38,7 +35,8 @@ function archivoTemporal(t, contenido) {
 
 test('base · PYA tanda 4 · una cuenta que ya existía y el script no creó no se toca (ni contraseña ni rol)', async (t) => {
   const { cliente, registro } = adminConCuentaExistente(CUENTAS.admin.correo, 'id-de-otra-persona');
-  const archivoClaves = archivoTemporal(t); // sin id ni contraseña guardados
+  // Sin id ni contraseña guardados.
+  const archivoClaves = archivoTemporal(t);
   await assert.rejects(prepararCuenta(cliente, CUENTAS.admin, { archivoClaves }), /no puede reconocer como suya/);
   assert.deepEqual(registro, { cambiosDeContrasena: 0, perfiles: 0 });
 });
@@ -71,10 +69,12 @@ test('base · las pruebas en vivo y las cuentas de prueba solo corren con ENTORN
 test('base · las cookies del login quedan en el formato que carga el navegador', () => {
   const cookies = cookiesParaElNavegador([
     'entrevistas_csrf=uno; Path=/; HttpOnly; SameSite=Lax',
-    'entrevistas_csrf=dos; Path=/; HttpOnly; SameSite=Lax', // el token se renueva al entrar: gana el último
+    // El token se renueva al entrar: gana el último.
+    'entrevistas_csrf=dos; Path=/; HttpOnly; SameSite=Lax',
     'sb-abc-auth-token=base64-xyz; Max-Age=28800; Path=/; HttpOnly; SameSite=Lax',
     'entrevistas_actividad=123.firma; Path=/; HttpOnly; SameSite=Lax',
-    'sb-abc-auth-token-code-verifier=; Max-Age=0; Path=/', // borrada por la app: no va
+    // Borrada por la app: no va.
+    'sb-abc-auth-token-code-verifier=; Max-Age=0; Path=/',
   ], { dominio: 'localhost', ahoraSegundos: 1000 });
 
   assert.deepEqual(cookies.map((c) => c.name), ['entrevistas_csrf', 'sb-abc-auth-token', 'entrevistas_actividad']);

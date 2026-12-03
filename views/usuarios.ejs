@@ -1,0 +1,70 @@
+<% const t = locals.textos; -%>
+<%- include('partes/arriba', { titulo: 'Usuarios', pagina: 'usuarios', estilos: ['usuarios'] }) %>
+    <section class="usuarios" aria-labelledby="titulo-usuarios">
+      <div class="usuarios__cabecera">
+        <h1 id="titulo-usuarios">Usuarios</h1>
+        <%- include('partes/boton-cuenta', { b: locals.crear }) %>
+      </div>
+
+      <% if (locals.aviso) { %>
+        <p class="aviso aviso--exito" role="status"><%= locals.aviso %></p>
+      <% } %>
+
+      <ul class="usuarios__lista">
+        <% for (const f of locals.filas) { %>
+          <li class="usuarios__fila">
+            <p class="usuarios__nombre"><%= f.nombre %></p>
+            <p class="usuarios__correo"><%= f.correo %></p>
+            <p class="usuarios__datos"><%= f.datos %></p>
+            <div class="acciones">
+              <% for (const b of f.botones) { %>
+                <%- include('partes/boton-cuenta', { b }) %>
+              <% } %>
+            </div>
+          </li>
+        <% } %>
+      </ul>
+    </section>
+
+    <%# Un solo modal para todas las acciones: el JavaScript muestra los campos de cada una. El campo de la contraseña de quien confirma siempre se ve. %>
+    <dialog id="modal-cuenta" class="dialogo" aria-labelledby="modal-cuenta-titulo">
+      <form id="modal-cuenta-formulario" class="formulario usuarios__modal" method="post" action="/usuarios/nueva" novalidate
+            data-conexion="<%= t.conexion %>">
+        <h2 id="modal-cuenta-titulo" class="usuarios__modal-titulo"></h2>
+        <p id="modal-cuenta-pregunta" class="usuarios__pregunta" hidden></p>
+        <p id="modal-cuenta-error" class="aviso aviso--error" role="alert" hidden></p>
+        <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+        <label class="campo" data-campo="nombre">
+          <span class="campo__nombre">Nombre</span>
+          <input type="text" name="nombre" maxlength="120" autocomplete="off">
+        </label>
+        <label class="campo" data-campo="correo">
+          <span class="campo__nombre">Correo</span>
+          <input type="email" name="correo" maxlength="254" autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false">
+        </label>
+        <label class="campo" data-campo="rol">
+          <span class="campo__nombre">Rol</span>
+          <select name="rol">
+            <option value="usuario">Usuario</option>
+            <option value="administrador">Administrador</option>
+          </select>
+        </label>
+        <div class="campo" data-campo="contrasena">
+          <label class="campo__nombre" id="modal-cuenta-etiqueta" for="modal-cuenta-contrasena"></label>
+          <div class="usuarios__contrasena">
+            <input type="password" id="modal-cuenta-contrasena" name="contrasena" maxlength="72" autocomplete="new-password"
+                   autocapitalize="none" spellcheck="false">
+            <button type="button" id="modal-cuenta-generar" class="boton boton--secundario" aria-controls="modal-cuenta-contrasena">Generar</button>
+          </div>
+        </div>
+        <label class="campo">
+          <span class="campo__nombre"><%= t.pedirContrasena %></span>
+          <input type="password" name="confirmar" maxlength="200" autocomplete="current-password">
+        </label>
+        <div class="acciones">
+          <button type="submit" id="modal-cuenta-boton" class="boton"></button>
+          <button type="button" id="modal-cuenta-cancelar" class="boton boton--secundario"><%= t.cancelar %></button>
+        </div>
+      </form>
+    </dialog>
+<%- include('partes/abajo', { scripts: ['/js/contrasena-al-azar.js', '/js/usuarios.js'] }) %>

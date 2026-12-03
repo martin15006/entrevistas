@@ -1,16 +1,11 @@
 'use strict';
 
-// HU-05 · La pantalla de revisión armada con lo que devuelve revision_del_censo() (database/06).
-// lib/revision.js no habla con la base: aquí se le pasa lo que la base respondería.
-// Todos los pacientes son inventados (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { armarRevision, cuando } = require('../lib/revision');
 
 const CENSO = { id: 7, fecha: '2026-11-10' };
 
-/** Un candidato como lo devuelve la base. */
 const fila = (orden, piso, extra = {}) => ({
   id: orden * 10, piso, cama: `Cama ${orden}`, dias: orden % 2, orden,
   cedula: `99000000${orden}`, nombre: `PACIENTE ${orden} PRUEBA`,
@@ -59,7 +54,8 @@ test('HU-05.3 · los decididos van a "Ya revisados" con 🟢 o 🔴, quién deci
   assert.deepEqual(r.porRevisar.map((g) => g.titulo), ['UCI · 1']);
   const [verde] = r.revisados.grupos[0].candidatos;
   const [rojo] = r.revisados.grupos[1].candidatos;
-  assert.deepEqual([verde.icono, verde.etiqueta, verde.quien], ['🟢', 'Entrevistar', 'ANA PRUEBA · 10:42']); // hora de Colombia
+  // Hora de Colombia.
+  assert.deepEqual([verde.icono, verde.etiqueta, verde.quien], ['🟢', 'Entrevistar', 'ANA PRUEBA · 10:42']);
   assert.deepEqual([rojo.icono, rojo.etiqueta, rojo.quien], ['🔴', 'No entrevistar', 'BETO PRUEBA · 08:05']);
   assert.equal(verde.puedeCambiar, true);
   assert.deepEqual([verde.cambiarA, verde.cambiarEtiqueta, verde.desde], ['no_entrevistar', 'No entrevistar', 'entrevistar']);
@@ -97,7 +93,6 @@ test('HU-05.1 · el selector trae los días del más nuevo al más viejo, con el
     { valor: '2026-11-09', texto: '09/11/2026', elegido: false },
     { valor: '2026-11-08', texto: '08/11/2026', elegido: false },
   ]);
-  // Un censo viejo que ya no está entre los últimos días igual aparece en el selector.
   const viejo = armarRevision({ ...resultado([]), censo: { id: 1, fecha: '2025-01-02' } });
   assert.deepEqual(viejo.dias.at(-1), { valor: '2025-01-02', texto: '02/01/2025', elegido: true });
 });
@@ -117,9 +112,7 @@ test('base · todos revisados, sin censos y un día sin censo tienen su aviso', 
 
 test('RN-03 · aclaración 2026-11-11 · decidido en otro censo: se muestra esa decisión y se cambia allá', () => {
   const r = armarRevision(resultado([
-    // Sin decidir aquí, pero con un rojo en un censo posterior (Ana, el 11/11).
     fila(2, 'UCI', { por_revisar: false, otra: { decision: 'no_entrevistar', por: 'ANA PRUEBA', en: '2026-11-11T14:00:00Z', fecha: '2026-11-11' } }),
-    // Rojo aquí, y después verde en otro censo (su entrevista ya existe).
     fila(3, 'UCI', {
       por_revisar: false, decision: 'no_entrevistar', decidido_por: 'BETO PRUEBA', decidido_en: '2026-11-10T14:00:00Z',
       otra: { decision: 'entrevistar', por: 'CECI PRUEBA', en: '2026-11-11T15:00:00Z', fecha: '2026-11-11' },
@@ -129,7 +122,6 @@ test('RN-03 · aclaración 2026-11-11 · decidido en otro censo: se muestra esa 
   assert.deepEqual([despues.icono, despues.quien], ['🔴', 'ANA PRUEBA · 11/11/2026 09:00']);
   assert.deepEqual(despues.otroCenso, { texto: 'Se decidió en el censo del 11/11/2026.', href: '/revision?dia=2026-11-11' });
   assert.equal(despues.puedeCambiar, false, 'se cambia en el censo donde se decidió');
-  // La decisión propia se sigue viendo (es la historia de ese día), pero se cambia allá.
   assert.deepEqual([cambiado.icono, cambiado.quien], ['🔴', 'BETO PRUEBA · 09:00']);
   assert.equal(cambiado.otroCenso.texto, 'Se decidió en el censo del 11/11/2026.');
   assert.equal(cambiado.puedeCambiar, false);

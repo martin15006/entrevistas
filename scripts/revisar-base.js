@@ -1,12 +1,7 @@
 'use strict';
 
-// Revisa la base de datos después de pegar los SQL de database/ en Supabase:
-// 1. que las 5 tablas existan (con la llave secreta, que puede ver todo);
-// 2. que un visitante SIN sesión no pueda leer ninguna (CL-03, RLS);
-// 3. que la función para cerrar sesiones exista y solo la use el servidor.
-// No lee ni muestra ningún dato.
-//
-// Uso:  npm run revisar-base
+// Revisa la base después de pegar los SQL: que las tablas existan, que sin sesión no se lea nada
+// y que las funciones del servidor existan. No lee ni muestra ningún dato. Uso: npm run revisar-base
 
 const { createClient } = require('@supabase/supabase-js');
 
@@ -76,13 +71,13 @@ async function principal() {
     ['revision_del_censo', { p_fecha: '2099-12-31' }],
     ['decidir_candidato', { p_candidato: 0, p_decision: 'entrevistar', p_desde: null, p_pedir: false }],
     ['entrevistas_del_dia', { p_fecha: '2099-12-31' }],
-    ['ver_entrevista', { p_id: 0 }], // database/10 (HU-09)
+    ['ver_entrevista', { p_id: 0 }],
     ['abrir_entrevista', { p_id: 0, p_igual: false }],
     ['soltar_entrevista', { p_id: 0, p_desde: '2000-01-01T00:00:00Z' }],
     ['soltar_mis_entrevistas', {}],
     ['guardar_entrevista', { p_id: 0, p_datos: {} }],
-    ['corregir_entrevista', { p_id: 0, p_datos: {}, p_version: 0 }], // database/13 (HU-11)
-    ['marcar_salio', { p_id: 0 }], // database/11 (HU-10, enmienda 6)
+    ['corregir_entrevista', { p_id: 0, p_datos: {}, p_version: 0 }],
+    ['marcar_salio', { p_id: 0 }],
     ['deshacer_salio', { p_id: 0 }],
     ['estado_de_entrevista', { p_id: 0 }],
     ['resolver_pedidos_vencidos', {}],
@@ -110,6 +105,39 @@ async function principal() {
   const { error: cambiarHistorial } = await servidor.from('historial').update({ por: null }).eq('id', -1);
   if (cambiarHistorial?.code === '42501') bien('historial: la llave del servidor no lo puede cambiar');
   else mal(`historial: la llave del servidor lo pudo cambiar (${cambiarHistorial?.code ?? 'sin error'}). ¿Se pegó database/12?`);
+
+  console.log('\n7. Cuentas (database/16): solo el servidor, y la base mira quién actúa');
+  // NADIE no es una cuenta: no se lee, crea ni cambia nada.
+  const pruebasDeCuentas = [
+    ['lista_de_cuentas', { p_cuenta: NADIE }, (data) => Array.isArray(data) && data.length === 0],
+    ['crear_perfil', { p_por: NADIE, p_cuenta: NADIE, p_nombre: 'x', p_correo: 'x@x.x', p_rol: 'usuario' }, (data) => data === 'sin_permiso'],
+    ['cambiar_cuenta', { p_por: NADIE, p_cuenta: NADIE, p_nombre: null, p_rol: null, p_activo: null }, (data) => data === 'sin_permiso'],
+    ['borrar_cuenta', { p_por: NADIE, p_cuenta: NADIE }, (data) => data === 'sin_permiso'],
+    ['cerrar_otras_sesiones', { p_cuenta: NADIE, p_conservar: null }, () => true],
+  ];
+  for (const [funcion, argumentos, esperado] of pruebasDeCuentas) {
+    const { data, error: deServidor } = await servidor.rpc(funcion, argumentos);
+    if (deServidor?.code === 'PGRST202') mal(`${funcion}: no existe. ¿Se pegó database/16-cuentas.sql?`);
+    else if (!deServidor && esperado(data)) bien(`${funcion} existe y responde como debe`);
+    else mal(`${funcion}: respondió algo inesperado (${deServidor?.code ?? 'sin error'}).`);
+    const { error: deVisitante } = await visitante.rpc(funcion, argumentos);
+    if (deVisitante) bien(`${funcion}: el visitante no la puede usar (${deVisitante.code ?? deVisitante.status})`);
+    else mal(`${funcion}: ¡un visitante sin sesión la pudo usar!`);
+  }
+
+  console.log('\n8. Contraseña temporal (database/17): la columna, y solo el servidor la marca');
+  const { error: sinColumna } = await servidor.from('perfiles').select('contrasena_temporal', { head: true });
+  if (sinColumna) mal(`perfiles.contrasena_temporal: no la encontré (${sinColumna.code ?? sinColumna.status}). ¿Se pegó database/17-contrasena-temporal.sql?`);
+  else bien('perfiles.contrasena_temporal existe');
+  // NADIE no es una cuenta: no se marca nada.
+  const marcarNadie = { p_cuenta: NADIE, p_temporal: false };
+  const { error: marcarServidor } = await servidor.rpc('marcar_contrasena_temporal', marcarNadie);
+  if (marcarServidor?.code === 'PGRST202') mal('marcar_contrasena_temporal: no existe. ¿Se pegó database/17-contrasena-temporal.sql?');
+  else if (marcarServidor) mal(`marcar_contrasena_temporal: respondió algo inesperado (${marcarServidor.code ?? marcarServidor.status}).`);
+  else bien('marcar_contrasena_temporal existe y responde como debe');
+  const { error: marcarVisitante } = await visitante.rpc('marcar_contrasena_temporal', marcarNadie);
+  if (marcarVisitante) bien(`marcar_contrasena_temporal: el visitante no la puede usar (${marcarVisitante.code ?? marcarVisitante.status})`);
+  else mal('marcar_contrasena_temporal: ¡un visitante sin sesión la pudo usar!');
 
   console.log(problemas === 0 ? '\nTodo bien ✅' : `\n${problemas} cosa(s) por arreglar ❌`);
   process.exitCode = problemas === 0 ? 0 : 1;

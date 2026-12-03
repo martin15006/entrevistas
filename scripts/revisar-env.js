@@ -1,10 +1,6 @@
 'use strict';
 
-// Revisa que el .env esté bien armado y que Supabase responda, SIN mostrar las llaves:
-// de cada llave solo se ve el prefijo y los últimos 4 caracteres.
-// Las llaves solo se envían al propio proyecto de Supabase.
-//
-// Uso:  npm run revisar-env
+// Revisa el .env y que Supabase responda, sin mostrar las llaves. Uso: npm run revisar-env
 
 const { createClient } = require('@supabase/supabase-js');
 
@@ -60,7 +56,6 @@ function revisarForma() {
 async function revisarConexion() {
   console.log('\n2. Conexión con Supabase');
 
-  // La llave publicable: pide la configuración pública de las cuentas (no lee ningún dato).
   try {
     const respuesta = await fetch(`${URL_SUPABASE}/auth/v1/settings`, { headers: { apikey: PUBLICABLE } });
     if (!respuesta.ok) {
@@ -76,7 +71,6 @@ async function revisarConexion() {
     return;
   }
 
-  // La llave secreta: solo cuenta las cuentas que existen (no muestra ninguna).
   try {
     const admin = createClient(URL_SUPABASE, SECRETA, { auth: { autoRefreshToken: false, persistSession: false } });
     const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 50 });

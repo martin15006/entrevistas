@@ -1,9 +1,5 @@
 'use strict';
 
-// Enmienda 4 · El lector del "XML Spreadsheet 2003" (el .xls que exporta el sistema de la clínica).
-// Aquí se prueba solo cómo arma la hoja; las reglas del censo se prueban en test/censo.test.js.
-// Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { hojaDesdeXml, pareceXmlSpreadsheet, pareceXlsViejo, ErrorXml } = require('../lib/censo-xml');
@@ -13,7 +9,6 @@ const libro = (hojas, { declaracion = '<?xml version="1.0" encoding="UTF-8"?>' }
 );
 const hoja = (filas, nombre = 'Censo') => `<Worksheet ss:Name="${nombre}"><Table>${filas}</Table></Worksheet>`;
 
-/** Todas las celdas de la hoja como { fila: { columna: valor } }. */
 function celdas(h) {
   const resultado = {};
   for (let numero = 1; numero <= h.rowCount; numero += 1) {

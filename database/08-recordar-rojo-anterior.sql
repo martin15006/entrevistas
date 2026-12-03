@@ -1,14 +1,4 @@
--- =====================================================================
--- Entrevistas · 08 · Recordar un rojo anterior (HU-07)
--- Historial: octavo paso, se aplica DESPUÉS de 07-decidir-por-una-sola-puerta.sql.
--- Para una base NUEVA no se usa este archivo: se pega database/global.sql (CL-11).
---
--- revision_del_censo() devuelve además, para cada candidato, el rojo más reciente que tuvo
--- SU estancia (misma cédula + misma fecha de ingreso, RN-02) en un censo anterior: la fecha de
--- ese censo y quién lo marcó. La pantalla lo muestra en "Por revisar" (RN-04):
--- "El [fecha] se marcó como NO entrevistar (por [nombre])." (HU-07.1). Otra estancia de la
--- misma cédula no lo trae (HU-07.3). Lo demás de la función queda igual que en 06.
--- =====================================================================
+-- 08 · Recordar un rojo anterior de la misma estancia.
 
 create or replace function public.revision_del_censo(p_fecha date default null)
 returns jsonb
@@ -32,7 +22,6 @@ begin
   end if;
 
   return jsonb_build_object(
-    -- Los días para el selector (HU-05.1), del más nuevo al más viejo.
     'dias', coalesce((
       select jsonb_agg(d.fecha order by d.fecha desc)
       from (select fecha from public.censos order by fecha desc limit 60) d
@@ -41,7 +30,6 @@ begin
     'censo', case when v_id is null then null
                   else jsonb_build_object('id', v_id, 'fecha', v_fecha) end,
 
-    -- Los candidatos, en el orden de las filas del censo (RN-09).
     'candidatos', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', c.id, 'piso', c.piso, 'cama', c.cama, 'dias', c.dias, 'orden', c.orden,
@@ -49,7 +37,6 @@ begin
         'por_revisar', public.por_revisar(c.estancia_id, v_fecha, c.decision),
         'decision', c.decision, 'decidido_por', pd.nombre, 'decidido_en', c.decidido_en,
         'entrevista_hecha', coalesce(i.candidato_id = c.id and i.estado = 'entrevistado', false),
-        -- La decisión que manda y se tomó en OTRO censo: ahí es donde se cambia.
         'otra', case
           when i.id is not null and (c.decision is null or i.candidato_id <> c.id) then
             jsonb_build_object('decision', 'entrevistar', 'por', origen.nombre,
@@ -58,8 +45,6 @@ begin
             jsonb_build_object('decision', despues.decision, 'por', despues.nombre,
                                'en', despues.decidido_en, 'fecha', despues.fecha)
         end,
-        -- HU-07 · El rojo más reciente de esta MISMA estancia en un censo ANTERIOR (RN-04),
-        -- con la fecha de ese censo (Martín, 2026-11-12) y quién lo marcó.
         'rojo_anterior', case when rojo.fecha is not null
           then jsonb_build_object('fecha', rojo.fecha, 'por', rojo.nombre) end
       ) order by c.orden)
@@ -95,7 +80,6 @@ begin
       where c.censo_id = v_id
     ), '[]'::jsonb),
 
-    -- HU-05.5 · Los censos ANTERIORES que todavía tienen pacientes por revisar.
     'pendientes', coalesce((
       select jsonb_agg(jsonb_build_object('fecha', t.fecha, 'pendientes', t.n) order by t.fecha desc)
       from (

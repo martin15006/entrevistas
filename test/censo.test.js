@@ -8,8 +8,6 @@ const { leerCenso, leerCensoParaPruebas, resumirCenso, TAMANO_MAXIMO, LIMITE_FIL
 const { ENCABEZADOS } = require('../scripts/censo-de-prueba');
 const { inventarFilas, escribirCenso, escribirCensoXls } = require('../scripts/censo-de-prueba');
 
-// Todos los censos de estas pruebas son inventados (CL-01).
-
 const MENSAJE_NO_XLSX = 'El archivo debe ser el censo en Excel (.xlsx o .xls).';
 const MENSAJE_XLS_VIEJO = 'Este .xls es de un formato viejo que no se puede leer. Ábrelo en Excel y guárdalo como .xlsx.';
 const MENSAJE_GRANDE = 'El archivo pesa más de 5 MB. El censo normal pesa mucho menos: revisa que sea el archivo correcto.';
@@ -36,9 +34,7 @@ test('HU-04.3 · un archivo que no es .xlsx ni .xls se rechaza con el mensaje ex
   await assert.rejects(leerCenso(Buffer.from('hola, esto es un texto')), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
   // Un .xls que por dentro es una página web (algunos sistemas lo hacen) tampoco es el censo.
   await assert.rejects(leerCenso(Buffer.from('<html><body><table><tr><td>Piso</td></tr></table></body></html>')), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
-  // Un XML que no es una hoja de Excel.
   await assert.rejects(leerCenso(Buffer.from('<?xml version="1.0"?><nota>hola</nota>')), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
-  // Empieza como .zip pero está roto.
   await assert.rejects(leerCenso(Buffer.from('PK\u0003\u0004 esto no es un zip de verdad')), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
   await assert.rejects(leerCenso('no es un buffer'), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
 });
@@ -97,7 +93,6 @@ test('RNF-04 · CL-02 · de cada fila solo salen servicio, cama, cédula, nombre
   }
 });
 
-// Casos borde: 3 filas normales (filas 4 a 6 del Excel) y después las filas raras (desde la 7).
 async function censoConCasosBorde() {
   return leerCenso(await escribirCenso(inventarFilas({ cantidad: 3, casosBorde: true })));
 }
@@ -167,15 +162,11 @@ test('base · las filas vacías del final se ignoran sin avisar', async () => {
   assert.deepEqual(censo.saltadas, []);
 });
 
-// --- Protecciones que pidió la revisión PYA de la tanda 1 (CL-06) ---
-
-/** Un censo mínimo con encabezados en la fila 3 y un paciente en la fila que se pida. */
 async function censoConPacienteEnLaFila(numero, { celdaRara } = {}) {
   const libro = new ExcelJS.Workbook();
   const hoja = libro.addWorksheet('Censo Consolidado');
   hoja.getCell('A1').value = 'Censo Consolidado de Camas - Generado el: 06/11/2026';
   if (celdaRara) {
-    // Un número enorme con formato de fecha: ExcelJS lo convierte en una fecha imposible.
     hoja.getCell('B1').value = 1e12;
     hoja.getCell('B1').numFmt = 'yyyy-mm-dd';
   }
@@ -194,7 +185,6 @@ test('base · CL-06 · un archivo que dice tener más de 10.000 filas se rechaza
 
 test('base · CL-06 · si abrir el archivo tarda demasiado, se corta y se rechaza', async () => {
   const archivo = await escribirCenso([fila({})]);
-  // Un hilo "dormido" que nunca contesta: el corte por tiempo tiene que llegar sí o sí.
   const dormido = path.join(__dirname, 'ayudantes', 'trabajador-dormido.js');
   const inicio = performance.now();
   await assert.rejects(leerCensoParaPruebas(archivo, { trabajadorParaPruebas: dormido, tiempoMaximoMs: 100 }), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
@@ -203,10 +193,8 @@ test('base · CL-06 · si abrir el archivo tarda demasiado, se corta y se rechaz
 
 test('base · CL-06 · la lectura normal no acepta opciones, y la de pruebas solo hilos de test/ayudantes/', async () => {
   const archivo = await escribirCenso([fila({})]);
-  // leerCenso ignora cualquier cosa que no sea el archivo (nada de la petición cambia sus topes).
   const normal = await leerCenso(archivo, { trabajadorParaPruebas: path.join(__dirname, '..', 'server.js'), tiempoMaximoMs: 1 });
   assert.equal(normal.filas.length, 1);
-  // La de pruebas rechaza un script que no sea un ayudante de prueba.
   await assert.rejects(
     leerCensoParaPruebas(archivo, { trabajadorParaPruebas: path.join(__dirname, '..', 'server.js') }),
     /Solo se aceptan hilos de prueba de test\/ayudantes\//,
@@ -222,7 +210,6 @@ test('base · CL-06 · si el hilo que abre el archivo se queda sin memoria, se r
     leerCensoParaPruebas(archivo, { trabajadorParaPruebas: gloton, limiteMemoriaMb: 32 }),
     rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX),
   );
-  // Este proceso (el "servidor") sigue vivo y lee el siguiente archivo normalmente.
   assert.equal((await leerCenso(archivo)).filas.length, 1);
 });
 
@@ -234,7 +221,8 @@ test('base · CL-06 · una celda con una fecha imposible no rompe la lectura', a
 
 test('RNF-01 · el hilo se reutiliza: con ExcelJS ya cargado, un censo de 300 filas tarda menos de 1 s', async () => {
   const archivo = await escribirCenso(inventarFilas({ cantidad: 300 }));
-  await leerCenso(archivo); // la primera vez puede abrir el hilo y cargar ExcelJS
+  // La primera vez puede abrir el hilo y cargar ExcelJS.
+  await leerCenso(archivo);
   const inicio = performance.now();
   const censo = await leerCenso(archivo);
   const milisegundos = performance.now() - inicio;
@@ -248,9 +236,7 @@ test('base · CL-06 · si un archivo tumba el hilo compartido, el siguiente cens
   // seguro y se cierra el hilo compartido…
   const grande = await escribirCenso(inventarFilas({ cantidad: 2000 }));
   await assert.rejects(leerCensoParaPruebas(grande, { tiempoMaximoMs: 1 }), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
-  // …y el siguiente censo abre uno nuevo, sin quedar trabado.
   assert.equal((await leerCenso(archivo)).filas.length, 1);
-  // Varios a la vez se atienden de a uno, sin mezclarse.
   const [a, b, c] = await Promise.all([1, 2, 3].map((n) => leerCenso(archivo).then((r) => r.filas.length + n)));
   assert.deepEqual([a, b, c], [2, 3, 4]);
 });
@@ -264,15 +250,12 @@ test('RNF-01 · un censo de 300 filas se lee en menos de 3 segundos', async () =
   assert.ok(milisegundos < 3000, `tardó ${Math.round(milisegundos)} ms`);
 });
 
-// --- Enmienda 4 · el censo en .xls del sistema (un "XML Spreadsheet 2003") ---
-
 test('HU-04.1 · enmienda 4 · el .xls del sistema se lee igual que el .xlsx, también con sus casos borde', async () => {
   for (const casosBorde of [false, true]) {
     const filas = inventarFilas({ cantidad: 47, fecha: '2026-11-06', casosBorde });
     const deXlsx = await leerCenso(await escribirCenso(filas, { fecha: '2026-11-06' }));
     const deXls = await leerCenso(escribirCensoXls(filas, { fecha: '2026-11-06' }));
     assert.deepEqual(deXls, deXlsx, `casosBorde: ${casosBorde}`);
-    // Algunos sistemas no escriben las celdas vacías y saltan con ss:Index: da lo mismo.
     assert.deepEqual(await leerCenso(escribirCensoXls(filas, { fecha: '2026-11-06', saltarVacias: true })), deXlsx);
   }
 });
@@ -290,7 +273,6 @@ test('HU-04.10 · un .xls binario viejo (Excel 97-2003) se rechaza con su propio
   const firma = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
   await assert.rejects(leerCenso(firma), rechazaCon('XLS_VIEJO', MENSAJE_XLS_VIEJO));
   await assert.rejects(leerCenso(Buffer.concat([firma, Buffer.alloc(512)])), rechazaCon('XLS_VIEJO', MENSAJE_XLS_VIEJO));
-  // Con un byte cambiado ya no es esa firma: es "otro archivo".
   await assert.rejects(leerCenso(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe0])), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
 });
 
@@ -307,7 +289,8 @@ test('base · CL-06 · un .xls con más de 10.000 filas con datos se rechaza; co
   // Filas mínimas: 10.000 filas completas en XML pesan más de 5 MB y frenaría antes el tope de tamaño.
   const corta = { piso: 'U', cama: '1', nombre: 'A', edad: '', admision: '', entidad: '', medicos: '', siniestro: '', consumo: '', dias: 5 };
   const filas = (cantidad) => Array.from({ length: cantidad }, (_, i) => fila({ ...corta, cedula: `99${String(i).padStart(8, '0')}` }));
-  const conDiezMil = escribirCensoXls(filas(10000 - 3)); // + título, fila 2 y encabezados = 10.000
+  // + título, fila 2 y encabezados = 10.000
+  const conDiezMil = escribirCensoXls(filas(10000 - 3));
   assert.equal((await leerCenso(conDiezMil)).filas.length, 10000 - 3);
   await assert.rejects(leerCenso(escribirCensoXls(filas(10000 - 2))), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
 });

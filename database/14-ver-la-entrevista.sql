@@ -1,11 +1,4 @@
--- =====================================================================
--- Entrevistas · 14 · Ver una entrevista (HU-14, tanda 12)
--- Historial: decimocuarto paso, se aplica DESPUÉS de 13-corregir-la-entrevista.sql.
--- Para una base NUEVA no se usa este archivo: se pega database/global.sql (CL-11).
---
--- ver_entrevista (solo lee) trae también quién marcó "Salió" y cuándo, para la línea del estado de
--- HU-14.5: "Salió · Lo marcó [nombre] el [fecha hora]" (aclaración de Martín, 2026-11-19).
--- =====================================================================
+-- 14 · Ver una entrevista: quién marcó Salió y cuándo.
 
 create or replace function public.ver_entrevista(p_id bigint)
 returns jsonb
@@ -34,7 +27,6 @@ begin
                          then pc.nombre end,
     'entrevistado_por', pe.nombre, 'entrevistado_en', i.entrevistado_en,
     'corregido_por', pco.nombre, 'corregido_en', i.corregido_en,
-    -- HU-14.5 · Quién marcó "Salió" y cuándo.
     'salio_por', ps.nombre, 'salio_en', i.salio_en,
     'puede_corregir', i.estado = 'entrevistado' and public.se_puede_corregir(i.entrevistado_en),
     'puede_deshacer', i.estado = 'salio' and public.se_puede_deshacer(i.salio_en),

@@ -1,10 +1,5 @@
 'use strict';
 
-// HU-06.6 y 06.7 · El pedido de rojo (enmienda 6), de punta a punta con el servidor de prueba:
-// Ana (en Revisión) pide pasar a rojo una entrevista que Beto está haciendo; Beto (en su formulario)
-// confirma o cancela; sin respuesta, a los 3 minutos pasa sola. La base de verdad (database/11) se
-// prueba en vivo. Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -36,7 +31,6 @@ async function preparar() {
   }]);
   const candidato = [...falsa.base.censos.get(DIA).candidatos.values()][0];
   falsa.decidirComo(candidato.id, 'entrevistar', 'id-ana');
-  // Beto está haciendo la entrevista (la abrió hace un minuto).
   const entrevista = Object.assign(falsa.base.entrevistas.get(candidato.clave), {
     enCursoPor: 'id-beto', enCursoDesde: new Date(AHORA - 60 * 1000).toISOString(),
   });
@@ -50,7 +44,6 @@ async function entrar(servidor, quien = 'ana') {
   return nav;
 }
 
-/** "Cambiar decisión" a rojo, como el botón de Revisión. */
 const pasarARojo = (nav, candidato, extra = {}, cabeceras = JSON_ACCEPT) => nav.post('/revision/decidir', {
   candidato: String(candidato.id), decision: 'no_entrevistar', desde: 'entrevistar', desde_en: candidato.decidido_en, dia: DIA, ...extra,
 }, cabeceras);
@@ -102,7 +95,6 @@ test('HU-06.7 · al pedir: Ana ve "Le avisamos a…" con "Retirar pedido"; Beto 
       texto: 'Le avisamos a BETO PRUEBA. Si no responde a las 10:03, pasa a «No entrevistar».',
     });
     assert.equal(candidato.decision, 'entrevistar', 'todavía no pasó a rojo');
-    // CB-24 · El mismo pedido otra vez: el mismo.
     assert.equal(json(await pasarARojo(ana, candidato, { pedir: '1' })).pedido.id, 501);
 
     const revision = (await ana.get(`/revision?dia=${DIA}`)).texto;
@@ -121,7 +113,6 @@ test('HU-06.7 · al pedir: Ana ve "Le avisamos a…" con "Retirar pedido"; Beto 
     assert.ok(formulario.includes('<div id="pedido-rojo" class="aviso entrevista__pedido" role="alert" data-pedido="501">'));
     assert.ok(formulario.includes('<button type="submit" class="boton boton--rojo">Confirmar</button>'));
     assert.ok(formulario.includes('<button type="submit" class="boton boton--secundario">Cancelar, sigo entrevistando</button>'));
-    // A Ana (que no la está haciendo) el estado no le muestra el pedido.
     assert.equal(json(await ana.get(`/entrevistas/${entrevista.id}/estado`, JSON_ACCEPT)).pedido, null);
   });
 });
@@ -158,7 +149,6 @@ test('HU-06.7 · Beto cancela: sigue entrevistando y Ana ve "[Nombre] canceló: 
     assert.deepEqual(json(await ana.get('/pedidos/501', JSON_ACCEPT)), { estado: 'cancelado', texto: 'BETO PRUEBA canceló: sigue haciendo la entrevista.' });
     assert.equal(json(await beto.get(`/entrevistas/${entrevista.id}/estado`, JSON_ACCEPT)).pedido, null);
 
-    // Martín, 2026-11-17 · Beto ya dijo que no: Ana no se lo vuelve a pedir en los 15 minutos siguientes.
     for (const pedir of ['', '1']) {
       const otraVez = await pasarARojo(ana, candidato, { pedir });
       assert.deepEqual([otraVez.estado, json(otraVez)], [409, { error: 'BETO PRUEBA canceló: sigue haciendo la entrevista.', codigo: 'pedido_cancelado' }]);
@@ -169,7 +159,6 @@ test('HU-06.7 · Beto cancela: sigue entrevistando y Ana ve "[Nombre] canceló: 
     await beto.get(`/entrevistas/${entrevista.id}`);
     assert.equal(json(await beto.post(`/entrevistas/${entrevista.id}/abrir`, {}, JSON_ACCEPT)).ok, true);
     assert.equal(json(await pasarARojo(ana, candidato, { pedir: '1' })).pedido.id, 502);
-    // Sin JavaScript, cancelar vuelve al formulario.
     const sinJs = await beto.post('/pedidos/502/responder', { confirmar: 'no', volver: String(entrevista.id) });
     assert.deepEqual([sinJs.estado, sinJs.ubicacion], [303, `/entrevistas/${entrevista.id}`]);
   });
@@ -188,8 +177,8 @@ test('HU-06.7 · si nadie responde en 3 minutos, pasa sola a rojo a nombre de An
     assert.deepEqual([candidato.decision, candidato.decidido_por], ['no_entrevistar', 'id-ana']);
     const beto = await entrar(servidor, 'beto');
     assert.equal(json(await beto.get(`/entrevistas/${entrevista.id}/estado`, JSON_ACCEPT)).ir, '/entrevistas?rojo=501', 'Beto sale del formulario con el aviso');
-    // Responder tarde: ya pasó.
-    await beto.get('/entrevistas'); // la página trae el token (cambió al entrar)
+    // La página trae el token (cambió al entrar).
+    await beto.get('/entrevistas');
     assert.deepEqual(json(await beto.post('/pedidos/501/responder', { confirmar: 'no' }, JSON_ACCEPT)), { ok: true, ir: '/entrevistas?rojo=501' });
   });
 });
@@ -211,7 +200,6 @@ test('HU-06.7 · Ana retira el pedido; otra persona ve que ya hay uno; si Beto g
     assert.deepEqual(json(await ana.get('/pedidos/501', JSON_ACCEPT)), { estado: 'retirado', texto: null });
     assert.equal(candidato.decision, 'entrevistar');
 
-    // Otro pedido, y Beto guarda la entrevista antes de responder.
     await pasarARojo(ana, candidato, { pedir: '1' });
     const beto = await entrar(servidor, 'beto');
     await beto.get(`/entrevistas/${entrevista.id}`);
@@ -237,7 +225,6 @@ test('PYA tanda 10 · retirar tarde dice qué pasó; si Beto la pasa a rojo él 
       { ok: true, resultado: 'confirmado', texto: '🔴 PACIENTE 3 PRUEBA pasó a «No entrevistar».' });
   });
 
-  // Otro paciente: Ana lo pide y Beto, que lo está haciendo, lo pasa a rojo directo en Revisión.
   const otro = await preparar();
   await conServidor(otro.app, async (servidor) => {
     const ana = await entrar(servidor);
@@ -260,7 +247,6 @@ test('PYA tanda 10 · con "Abrir igual" el rojo se le sigue pidiendo a Beto, y s
     const { desde } = json(await ceci.post(`/entrevistas/${entrevista.id}/abrir`, { igual: '1' }, JSON_ACCEPT));
     assert.deepEqual([entrevista.enCursoPor, entrevista.previoPor], ['id-ceci', 'id-beto'], 'queda anotado a quién se le quitó');
 
-    // Ceci no la pasa a rojo directo: se le pide a Beto.
     assert.ok((await ceci.get(`/revision?dia=${DIA}`)).texto.includes('<p class="candidato__en-curso">En curso · BETO PRUEBA</p>'));
     assert.deepEqual(json(await pasarARojo(ceci, candidato)), {
       error: 'BETO PRUEBA está haciendo esta entrevista. ¿Pedirle que la pase a «No entrevistar»?', codigo: 'en_curso',
@@ -270,7 +256,6 @@ test('PYA tanda 10 · con "Abrir igual" el rojo se le sigue pidiendo a Beto, y s
     assert.equal(base.pedidos.get(pedido.id).para, 'id-beto');
     assert.equal(candidato.decision, 'entrevistar');
 
-    // Martín, 2026-11-17 · Ni Ceci ni Ana marcan Salió mientras Beto la está haciendo.
     const salio = await ceci.post(`/entrevistas/${entrevista.id}/salio`, {}, JSON_ACCEPT);
     assert.deepEqual([salio.estado, json(salio).error], [409, 'BETO PRUEBA está haciendo esta entrevista. Solo esa persona puede marcar «Salió».']);
     const ana = await entrar(servidor);

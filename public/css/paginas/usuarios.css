@@ -1,0 +1,81 @@
+.usuarios__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.usuarios__cabecera h1 {
+  margin: 0;
+}
+
+.usuarios__lista {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.usuarios__fila {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.usuarios__nombre,
+.usuarios__correo,
+.usuarios__datos {
+  margin: 0;
+}
+
+.usuarios__nombre {
+  font-weight: 600;
+}
+
+/* Un correo largo no estira la página en el celular. */
+.usuarios__correo {
+  overflow-wrap: anywhere;
+}
+
+.usuarios__datos {
+  color: var(--texto-suave);
+}
+
+.usuarios__fila .acciones {
+  margin-top: 0.5rem;
+}
+
+.usuarios__modal {
+  margin-top: 0;
+}
+
+.usuarios__modal-titulo {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.usuarios__contrasena {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Letras de ancho fijo: la contraseña generada se lee mejor para dictarla. */
+.usuarios__contrasena input {
+  flex: 1 1 auto;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.usuarios__contrasena .boton {
+  flex: none;
+}
+
+.usuarios__pregunta {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

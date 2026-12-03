@@ -21,7 +21,6 @@ function montarRutasDePrueba(app) {
 
 const app = (config = CONFIG) => crearApp(config, { montarRutas: montarRutasDePrueba, clientes: crearSupabaseFalso([]).clientes });
 
-/** Abre la página de inicio y devuelve la cookie del token y el token que trae la página. */
 async function pedirToken(base) {
   const respuesta = await fetch(`${base}/login`);
   const html = await respuesta.text();
@@ -81,7 +80,6 @@ test('RNF-06 · la cookie del token es HttpOnly y SameSite=Lax; Secure solo al p
   });
   await conServidor(app({ ...CONFIG, produccion: true }), async (base) => {
     const respuesta = await fetch(`${base}/login`);
-    // Al publicar, la cookie lleva el prefijo __Host- (otro subdominio no puede plantar una falsa).
     const cookie = respuesta.headers.getSetCookie().find((c) => c.startsWith('__Host-entrevistas_csrf='));
     assert.ok(cookie, 'con HTTPS la cookie se llama __Host-entrevistas_csrf');
     assert.match(cookie, /Secure/i);

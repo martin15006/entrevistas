@@ -1,8 +1,5 @@
 'use strict';
 
-// CL-12 · Los estilos van en capas: base.css, componentes.css y uno por pantalla en paginas/.
-// Estas pruebas vigilan que la estructura no se desordene con el tiempo.
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,10 +11,8 @@ const VISTAS = path.join(RAIZ, 'views');
 const CSS = path.join(RAIZ, 'public', 'css');
 const PAGINAS = path.join(CSS, 'paginas');
 
-/** Las vistas principales (las pantallas): views/*.ejs, sin las partes. */
 const pantallas = () => fs.readdirSync(VISTAS).filter((f) => f.endsWith('.ejs'));
 
-/** Lo que declara una vista en estilos: […] al incluir el encabezado. */
 function estilosDeclarados(vista) {
   const texto = fs.readFileSync(path.join(VISTAS, vista), 'utf8');
   const llamada = /include\('partes\/arriba',\s*\{[^}]*estilos:\s*\[([^\]]*)\]/.exec(texto);
@@ -25,7 +20,6 @@ function estilosDeclarados(vista) {
   return [...llamada[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 }
 
-/** El texto de una vista con todas las partes que incluye (sin el encabezado ni el pie comunes). */
 function textoConSusPartes(archivo, vistos = new Set()) {
   if (vistos.has(archivo)) return '';
   vistos.add(archivo);
@@ -38,7 +32,6 @@ function textoConSusPartes(archivo, vistos = new Set()) {
   return total;
 }
 
-/** Las clases que nombra un CSS en sus selectores (sin comentarios ni declaraciones). */
 function clasesDe(css) {
   const sinComentarios = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const selectores = sinComentarios.replace(/\{[^{}]*\}/g, ' ').replace(/@media[^{]*\{/g, ' ');
@@ -94,7 +87,6 @@ test('CL-12 · base.css no tiene clases, y cada clase de componentes.css la usa 
 });
 
 test('base · la prueba de CL-12 de verdad nota una clase de otra pantalla', () => {
-  // Si alguien pone .resumen (de censo) en el archivo de revisión, la prueba anterior lo atrapa.
   const texto = textoConSusPartes(path.join(VISTAS, 'revision.ejs'));
   assert.equal(aparece('resumen', texto), false);
   assert.equal(aparece('candidato__cama', texto), true);

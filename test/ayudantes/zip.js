@@ -1,11 +1,9 @@
 'use strict';
 
-// Ayudante de pruebas: arma un .zip a mano, byte por byte, con módulos de Node.
-// Sirve para fabricar archivos trucados (como una "bomba zip") que ExcelJS no fabricaría.
+// Arma un .zip a mano, byte por byte, para fabricar archivos trucados.
 
 const zlib = require('node:zlib');
 
-/** entradas: [{ nombre, datos (Buffer), comprimir = true }] → el .zip como Buffer. */
 function crearZip(entradas) {
   const partes = [];
   const centrales = [];
@@ -18,8 +16,10 @@ function crearZip(entradas) {
     const metodo = comprimir ? 8 : 0;
 
     const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); // firma del encabezado local
-    local.writeUInt16LE(20, 4); // versión necesaria
+    // Firma del encabezado local.
+    local.writeUInt32LE(0x04034b50, 0);
+    // Versión necesaria.
+    local.writeUInt16LE(20, 4);
     local.writeUInt16LE(metodo, 8);
     local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(contenido.length, 18);
@@ -27,7 +27,8 @@ function crearZip(entradas) {
     local.writeUInt16LE(nombreBytes.length, 26);
 
     const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0); // firma del directorio central
+    // Firma del directorio central.
+    central.writeUInt32LE(0x02014b50, 0);
     central.writeUInt16LE(20, 4);
     central.writeUInt16LE(20, 6);
     central.writeUInt16LE(metodo, 10);
@@ -44,7 +45,8 @@ function crearZip(entradas) {
 
   const directorio = Buffer.concat(centrales);
   const fin = Buffer.alloc(22);
-  fin.writeUInt32LE(0x06054b50, 0); // firma del final
+  // Firma del final.
+  fin.writeUInt32LE(0x06054b50, 0);
   fin.writeUInt16LE(entradas.length, 8);
   fin.writeUInt16LE(entradas.length, 10);
   fin.writeUInt32LE(directorio.length, 12);
@@ -53,7 +55,6 @@ function crearZip(entradas) {
   return Buffer.concat([...partes, directorio, fin]);
 }
 
-/** Lo contrario: saca las partes de un .zip normal → [{ nombre, datos }]. */
 function leerEntradas(zip) {
   let fin = zip.length - 22;
   while (fin >= 0 && zip.readUInt32LE(fin) !== 0x06054b50) fin -= 1;

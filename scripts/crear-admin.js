@@ -1,11 +1,7 @@
 'use strict';
 
-// OB-08 · Crea el PRIMER administrador desde la terminal.
-// Uso (en la carpeta del proyecto):  npm run crear-admin
-//
-// La contraseña la escribe la persona en la terminal: se ve como asteriscos, no se guarda
-// en ningún archivo y no se muestra nunca. Las demás cuentas se crean desde la pantalla
-// "Usuarios" (HU-02).
+// Crea el primer administrador desde la terminal: npm run crear-admin
+// La contraseña se escribe en la terminal (se ve como asteriscos) y no se guarda en ningún archivo.
 
 const readline = require('node:readline/promises');
 const { leerConfiguracion } = require('../lib/configuracion');
@@ -13,7 +9,6 @@ const { crearClientes } = require('../lib/supabase');
 
 const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Revisa lo escrito. Devuelve el problema en palabras, o null si todo está bien. */
 function revisarDatos({ nombre, correo, contrasena, repetida }) {
   if (!nombre || nombre.length > 120) return 'El nombre es obligatorio (hasta 120 caracteres).';
   if (!CORREO_VALIDO.test(correo) || correo.length > 254) return 'Escribe un correo válido.';
@@ -22,10 +17,7 @@ function revisarDatos({ nombre, correo, contrasena, repetida }) {
   return null;
 }
 
-/**
- * Crea la cuenta en Supabase Auth y su perfil de administrador. Si el perfil falla, borra
- * la cuenta recién creada para no dejar nada a medias. Devuelve { ok, mensaje }.
- */
+/** Si el perfil falla, borra la cuenta recién creada para no dejar nada a medias. */
 async function crearPrimerAdmin(admin, { nombre, correo, contrasena }) {
   const { count, error: errorConteo } = await admin
     .from('perfiles')
@@ -48,13 +40,12 @@ async function crearPrimerAdmin(admin, { nombre, correo, contrasena }) {
     .from('perfiles')
     .insert({ id, nombre, correo, rol: 'administrador', activo: true });
   if (errorPerfil) {
-    await admin.auth.admin.deleteUser(id); // no dejar una cuenta sin perfil
+    await admin.auth.admin.deleteUser(id);
     return { ok: false, mensaje: `No se pudo guardar el perfil (${errorPerfil.code ?? 'sin código'}); la cuenta se deshizo.` };
   }
   return { ok: true, mensaje: `Administrador creado: ${nombre} (${correo}).` };
 }
 
-/** Pregunta algo que se ve al escribirlo. */
 async function preguntar(texto) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const respuesta = await rl.question(texto);
@@ -62,7 +53,6 @@ async function preguntar(texto) {
   return respuesta.trim();
 }
 
-/** Pregunta una contraseña: cada tecla se ve como "*" y Borrar funciona. */
 function preguntarOculto(texto) {
   return new Promise((resolver, rechazar) => {
     const entrada = process.stdin;
@@ -85,13 +75,16 @@ function preguntarOculto(texto) {
           resolver(valor);
           return;
         }
-        if (tecla === '\u0003') { // Ctrl+C
+        // Ctrl+C
+        if (tecla === '\u0003') {
           limpiar();
           process.stdout.write('\nCancelado.\n');
           process.exit(130);
         }
-        if (tecla === '\u001b') return; // flechas y otras teclas especiales: se ignoran
-        if (tecla === '\u0008' || tecla === '\u007f') { // Borrar
+        // Flechas y otras teclas especiales: se ignoran.
+        if (tecla === '\u001b') return;
+        // Borrar
+        if (tecla === '\u0008' || tecla === '\u007f') {
           if (valor.length > 0) {
             valor = valor.slice(0, -1);
             process.stdout.write('\b \b');

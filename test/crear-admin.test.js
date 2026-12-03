@@ -1,12 +1,9 @@
 'use strict';
 
-// OB-08 · El script del primer administrador, con un Supabase de mentira.
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { revisarDatos, crearPrimerAdmin } = require('../scripts/crear-admin');
 
-/** Cliente de administración de mentira: cuenta admins, crea y borra cuentas, guarda perfiles. */
 function adminFalso({ adminsActivos = 0, correoExiste = false, perfilFalla = false } = {}) {
   const registro = { creadas: [], borradas: [], perfiles: [] };
   const cliente = {

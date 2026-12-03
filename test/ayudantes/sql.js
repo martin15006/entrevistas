@@ -1,9 +1,6 @@
 'use strict';
 
-// Ayudante de pruebas: lee archivos .sql y arma "cómo queda la base" después de aplicarlos
-// en orden (tablas con sus columnas, RLS, índices, políticas, funciones, guardias y permisos).
-// Sirve para comprobar que database/global.sql dé lo mismo que los archivos numerados (CL-11).
-// Si aparece una sentencia que no sabe leer, falla a propósito: así nada se escapa sin revisar.
+// Lee archivos .sql y arma cómo queda la base después de aplicarlos en orden (para compararlos con global.sql).
 
 const espacios = (texto) => texto.replace(/\s+/g, ' ').trim();
 
@@ -33,7 +30,6 @@ function sentencias(sql) {
   return resultado;
 }
 
-/** Parte por las comas de primer nivel (no las que van dentro de paréntesis). */
 function partirPorComas(texto) {
   const partes = [];
   let profundidad = 0;
@@ -54,7 +50,6 @@ function partirPorComas(texto) {
 
 const NO_SON_COLUMNAS = new Set(['check', 'unique', 'primary', 'constraint', 'foreign', 'exclude']);
 
-/** Columnas de un "create table": { nombre: 'definición' }, más las reglas de la tabla. */
 function columnasDe(cuerpo) {
   const columnas = {};
   const reglas = [];
@@ -66,7 +61,6 @@ function columnasDe(cuerpo) {
   return { columnas, reglas };
 }
 
-/** Quita el " check (…)" de la definición de una columna (con sus paréntesis de adentro). */
 function quitarCheck(definicion) {
   const inicio = definicion.toLowerCase().indexOf(' check (');
   let profundidad = 0;
@@ -105,10 +99,8 @@ function aplicar(estado, sentencia) {
   } else if ((m = /^alter table public\.(\w+) drop constraint (?:if exists )?(\w+)$/i.exec(sentencia))) {
     quitarRegla(estado.tablas[m[1]], m[1], m[2].toLowerCase());
   } else if ((m = /^alter table public\.(\w+) add (constraint \w+ .*)$/i.exec(sentencia))) {
-    // Una regla agregada después queda igual que si estuviera al final del "create table".
     estado.tablas[m[1]].reglas.push(m[2]);
   } else if ((m = /^drop function (?:if exists )?public\.(\w+)\(([^)]*)\)$/i.exec(sentencia))) {
-    // Se va la función y también los permisos de esa firma (sus grant y revoke ya no existen).
     delete estado.funciones[m[1]];
     const firma = `function public.${m[1]}(${m[2]})`;
     for (const permiso of [...estado.permisos]) if (permiso.includes(firma)) estado.permisos.delete(permiso);
@@ -121,7 +113,7 @@ function aplicar(estado, sentencia) {
   } else if ((m = /^drop policy (?:if exists )?"([^"]+)" on public\.(\w+)/i.exec(sentencia))) {
     delete estado.politicas[`${m[2]}: ${m[1]}`];
   } else if ((m = /^create (?:or replace )?function public\.(\w+)\(/i.exec(sentencia))) {
-    estado.funciones[m[1]] = sentencia; // la última versión es la que queda
+    estado.funciones[m[1]] = sentencia;
   } else if ((m = /^create trigger (\w+) .* on public\.(\w+) /i.exec(sentencia))) {
     estado.guardias[`${m[2]}: ${m[1]}`] = sentencia;
   } else if ((m = /^drop trigger (?:if exists )?(\w+) on public\.(\w+)/i.exec(sentencia))) {
@@ -133,7 +125,6 @@ function aplicar(estado, sentencia) {
   }
 }
 
-/** Aplica los textos SQL en orden y devuelve el estado final, listo para comparar. */
 function estadoDeLaBase(textos) {
   const estado = {
     tablas: {}, rls: new Set(), indices: new Set(), politicas: {}, funciones: {}, guardias: {}, permisos: new Set(),

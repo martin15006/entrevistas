@@ -1,15 +1,8 @@
-/*
-  PANTALLA · Entrevista (HU-09): el formulario de una entrevista, al lado de la cama.
-  Solo clases de views/entrevista.ejs (CL-12). Primero celular (CL-07): desde 360 px, todo lo que
-  se toca mide al menos 44 px. Provisional hasta el pase de diseño (RNF-12).
-*/
-
 .entrevista h1 {
   margin: 0 0 0.75rem;
   font-size: 1.375rem;
 }
 
-/* HU-09.1 · Los datos del paciente, fijos arriba. */
 .paciente {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -44,7 +37,6 @@
   margin: 0 0 0.75rem;
 }
 
-/* HU-11.2 · Al corregir: quién la hizo y quién la corrigió, debajo de los datos del paciente. */
 .entrevista__hecha {
   margin: -0.5rem 0 1rem;
   font-size: 0.875rem;
@@ -63,11 +55,11 @@
   border-radius: var(--radio);
   background: var(--superficie);
   color: var(--texto);
-  font: inherit; /* 16 px: el celular no hace zoom solo al tocar el campo */
+  /* 16 px: así el celular no hace zoom solo al tocar un campo. */
+  font: inherit;
   resize: vertical;
 }
 
-/* HU-09.5 · "Falta este dato." bajo su campo. */
 .campo__error {
   margin: 0;
   color: var(--peligro);
@@ -78,7 +70,6 @@
   border-color: var(--peligro);
 }
 
-/* HU-09.2 · La declaración: los tipos como botones (por dentro son opciones de radio). */
 .declaracion {
   display: grid;
   gap: 0.5rem;
@@ -131,7 +122,6 @@
   outline-offset: 2px;
 }
 
-/* CB-12 · El contador del relato. */
 .declaracion__contador {
   margin: 0;
   font-size: 0.875rem;
@@ -139,7 +129,6 @@
   text-align: right;
 }
 
-/* La placa y su casilla "No sabe" (CB-14), una al lado de la otra. */
 .placa {
   display: flex;
   align-items: center;
@@ -165,7 +154,6 @@
   min-height: 0;
 }
 
-/* HU-06.7 · El pedido de rojo de otra persona, arriba del formulario (sin JavaScript). */
 .entrevista__pedido {
   border-left: 4px solid var(--peligro);
 }

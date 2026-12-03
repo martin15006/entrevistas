@@ -58,7 +58,8 @@ test('base · CL-06 · demasiadas partes o un zip dañado se rechazan', async ()
   assert.equal(revisarZip(tres, { maxEntradas: 2 }), false);
 
   const censo = await escribirCenso(inventarFilas({ cantidad: 5 }));
-  assert.equal(revisarZip(censo.subarray(0, censo.length - 30)), false); // recortado
+  // Recortado.
+  assert.equal(revisarZip(censo.subarray(0, censo.length - 30)), false);
   assert.equal(revisarZip(Buffer.from('PK\u0003\u0004 nada más')), false);
   assert.equal(revisarZip(Buffer.alloc(0)), false);
 });

@@ -1,24 +1,12 @@
--- =====================================================================
--- Entrevistas · 03 · Limpiar los datos de las cuentas de prueba
--- Historial: tercer paso, se aplica DESPUÉS de 02-proteger-registros.sql.
--- Para una base NUEVA no se usa este archivo: se pega database/global.sql (CL-11).
---
--- Por qué existe: las pruebas en vivo (npm run test:vivo) crean entrevistas "hechas" con
--- cuentas @prueba.test, y el guardia no deja borrar una entrevista hecha, ni al servidor.
--- Esta función es la ÚNICA excepción: solo la puede usar el servidor (llave secreta) y solo
--- borra lo que crearon las cuentas cuyo correo termina en @prueba.test.
--- =====================================================================
+-- 03 · Limpiar lo que crean las pruebas automáticas.
 
-
--- 1. El guardia de entrevistas, igual que en 02, salvo el borrado: ahora deja pasar el
---    borrado de una entrevista hecha solo mientras corre limpiar_pruebas().
 create or replace function public.proteger_entrevista()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 declare
-  yo uuid := (select auth.uid()); -- null cuando es el servidor con la llave secreta
+  yo uuid := (select auth.uid());
 begin
   if tg_op = 'DELETE' then
     if old.estado = 'entrevistado'
@@ -89,10 +77,6 @@ begin
 end;
 $$;
 
-
--- 2. Borra todo lo que crearon las cuentas @prueba.test: entrevistas, candidatos, censos y
---    las estancias que quedaron sin usar. Las cuentas mismas las borra el script de pruebas
---    con la API de administración de Supabase. Solo la puede usar el servidor.
 create or replace function public.limpiar_pruebas()
 returns void
 language plpgsql
@@ -107,7 +91,6 @@ begin
   from public.perfiles where lower(correo) like '%@prueba.test';
   if cardinality(pruebas) = 0 then return; end if;
 
-  -- Solo dentro de esta transacción: el guardia deja borrar entrevistas hechas.
   perform set_config('entrevistas.limpiando_pruebas', 'si', true);
 
   delete from public.entrevistas where creado_por = any(pruebas);

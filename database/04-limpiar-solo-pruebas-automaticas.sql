@@ -1,13 +1,4 @@
--- =====================================================================
--- Entrevistas · 04 · La limpieza solo toca las cuentas de las pruebas automáticas
--- Historial: cuarto paso, se aplica DESPUÉS de 03-limpiar-pruebas.sql.
--- Para una base NUEVA no se usa este archivo: se pega database/global.sql (CL-11).
---
--- Por qué: en 03, limpiar_pruebas() trataba como de prueba a TODA cuenta @prueba.test. Pero las
--- cuentas de desarrollo de las personas (por ejemplo, el admin de Martín) también usan ese
--- dominio, y sus datos se habrían borrado en cada "npm run test:vivo". Ahora solo cuenta lo
--- que crean las pruebas automáticas: correos que empiezan por "tst-" (tst-…@prueba.test).
--- =====================================================================
+-- 04 · La limpieza solo toca las cuentas tst- de las pruebas automáticas.
 
 create or replace function public.limpiar_pruebas()
 returns void
@@ -23,7 +14,6 @@ begin
   from public.perfiles where lower(correo) like 'tst-%@prueba.test';
   if cardinality(pruebas) = 0 then return; end if;
 
-  -- Solo dentro de esta transacción: el guardia deja borrar entrevistas hechas.
   perform set_config('entrevistas.limpiando_pruebas', 'si', true);
 
   delete from public.entrevistas where creado_por = any(pruebas);

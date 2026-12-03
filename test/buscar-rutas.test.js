@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-13 · Buscar por cédula o nombre (enmienda 10), de punta a punta con el servidor de prueba (Supabase y
-// base falsos). La búsqueda de verdad (database/15) y RNF-02 se prueban en vivo. Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -21,10 +18,7 @@ const cuentas = () => [
   { id: 'id-beto', correo: 'beto@prueba.test', contrasena: 'clave-beto-123', perfil: { nombre: 'BETO PRUEBA', rol: 'usuario', activo: true } },
 ];
 
-/**
- * Dos censos: el del 10/11 (PEÑA ÁLVAREZ, hecha; CIEN 100%_X; <B>NEGRITA</B>) y el del 11/11 (PEÑA BRAVO,
- * pendiente). Y, si se pide, `muchos` pacientes "MUCHOS n" en el del 12/11, para el tope de 50.
- */
+/** Dos censos: el del 10/11 (PEÑA ÁLVAREZ hecha, CIEN 100%_X y <B>NEGRITA</B>) y el del 11/11 (PEÑA BRAVO, pendiente). */
 async function preparar({ muchos = 0 } = {}) {
   const falso = crearSupabaseFalso(cuentas());
   const falsa = crearBaseFalsa({ reloj: () => AHORA });
@@ -61,9 +55,9 @@ async function entrar(servidor, correo = 'ana@prueba.test', contrasena = 'clave-
   return nav;
 }
 
-// Todos los sobres miden 720 (lib/sobre.js rellena hasta 512 bytes antes de cifrar, PYA tanda 13).
+// Todos los sobres miden 720 (lib/sobre.js rellena hasta 512 bytes antes de cifrar).
 const SOBRE_EN_LA_DIRECCION = /^\/buscar\?b=[A-Za-z0-9_-]{720}$/;
-/** Los enlaces "Ver" de la página, en su orden (sin el molde <template> que usa public/js/buscar.js). */
+/** Sin el molde <template> que usa public/js/buscar.js. */
 const enlacesVer = (html) => [...html.replace(/<template[\s\S]*?<\/template>/g, '').matchAll(/<a class="boton boton--secundario buscar__ver" href="([^"]+)">Ver<\/a>/g)].map((m) => m[1].replaceAll('&amp;', '&'));
 
 test('HU-13 · "Buscar" pide sesión; la página vacía tiene su campo, que el navegador no guarda, y su script', async () => {
@@ -96,7 +90,6 @@ test('HU-13.1 · HU-13.5 · sin JavaScript: "Buscar" lleva a /buscar?b=… y lo 
     const envio = await nav.post('/buscar', { texto: '  Peña  ' });
     assert.equal(envio.estado, 303);
     assert.match(envio.ubicacion, SOBRE_EN_LA_DIRECCION);
-    // Ni lo escrito, ni normalizado, ni codificado para una dirección (PYA tanda 13: la prueba anterior era débil).
     const direccion = decodeURIComponent(envio.ubicacion).toLowerCase();
     for (const pedazo of ['peña', 'pena', encodeURIComponent('Peña').toLowerCase(), 'pe%c3%b1a']) {
       assert.ok(!direccion.includes(pedazo) && !envio.ubicacion.toLowerCase().includes(pedazo), pedazo);
@@ -108,7 +101,6 @@ test('HU-13.1 · HU-13.5 · sin JavaScript: "Buscar" lleva a /buscar?b=… y lo 
     assert.equal(pagina.estado, 200);
     assert.match(pagina.texto, /name="texto" type="search" value="Peña"/, 'lo escrito vuelve al campo (dentro de la página, no en la dirección)');
     const sobre = envio.ubicacion.slice('/buscar?b='.length);
-    // HU-13.2 · Del censo más reciente al más antiguo, cada uno con "Ver" que lleva el sobre (nunca el texto).
     assert.deepEqual(enlacesVer(pagina.texto), [
       `/entrevistas/${bravo.id}/ver?desde=buscar&b=${sobre}`,
       `/entrevistas/${alvarez.id}/ver?desde=buscar&b=${sobre}`,
@@ -117,7 +109,6 @@ test('HU-13.1 · HU-13.5 · sin JavaScript: "Buscar" lleva a /buscar?b=… y lo 
     assert.match(pagina.texto, /<span class="buscar__titulo">PEÑA ÁLVAREZ PRUEBA · 9910203040<\/span>\s*<span class="buscar__linea">Entrevistado · UCI · Cama 1 · Censo del 10\/11\/2026<\/span>/);
     assert.match(pagina.texto, /id="buscar-mensaje" hidden>/, 'sin aviso');
 
-    // Una búsqueda por GET con el texto en la dirección no se usa (HU-13.5): nadie se acostumbra a eso.
     const antes = falsa.base.busquedas.length;
     const porGet = await nav.get('/buscar?texto=pe%C3%B1a&q=pena');
     assert.deepEqual([porGet.estado, enlacesVer(porGet.texto), falsa.base.busquedas.length], [200, [], antes]);
@@ -138,14 +129,11 @@ test('HU-13.1 · mientras se escribe (JSON): cédula por inicio sin puntos ni es
     assert.deepEqual(ids(await buscar('99.102 030')), [alvarez.id], 'la cédula con puntos y espacios');
     assert.deepEqual(ids(await buscar('9910')), [alvarez.id], 'el inicio de la cédula');
     assert.deepEqual(ids(await buscar('10203040')), [], 'el medio de la cédula no');
-    // "9 9" son 3 escritos: la cédula "99" se busca (PYA tanda 13). Del censo más reciente, y después por id.
-    // Las 4 empiezan por 99: la del censo del 11/11 primero, y las del 10/11 de la más nueva a la más vieja.
     assert.deepEqual(ids(await buscar('9 9')), [bravo.id, negrita.id, cien.id, alvarez.id]);
     for (const texto of ['peña', 'PENA', 'Pena', 'pEñA']) assert.deepEqual(ids(await buscar(texto)), [bravo.id, alvarez.id], texto);
     assert.deepEqual(ids(await buscar('alvarez')), [alvarez.id], 'ÁLVAREZ con "alvarez"');
     assert.deepEqual(ids(await buscar('ña ál')), [alvarez.id], 'por el medio del nombre');
 
-    // Lo que responde: los resultados ya armados y el sobre para la dirección (nunca el texto).
     const datos = await buscar('peña');
     assert.deepEqual(Object.keys(datos).sort(), ['anuncio', 'b', 'hayMas', 'mensaje', 'resultados', 'texto']);
     assert.match(`/buscar?b=${datos.b}`, SOBRE_EN_LA_DIRECCION);
@@ -154,7 +142,6 @@ test('HU-13.1 · mientras se escribe (JSON): cédula por inicio sin puntos ni es
       id: bravo.id, titulo: 'PEÑA BRAVO PRUEBA · 9920304050', linea: 'Pendiente · UCI · Cama 1 · Censo del 11/11/2026',
       ver: `/entrevistas/${bravo.id}/ver?desde=buscar&b=${datos.b}`,
     });
-    // El sobre guarda lo escrito, de esta cuenta, por 8 horas (HU-13.5).
     const abrir = (ahora) => abrirSobre(datos.b, { clave: CONFIG.claveFirma, proposito: 'buscar', ahora });
     assert.deepEqual(abrir(AHORA + OCHO_HORAS - 1), { t: 'peña', c: 'id-ana' });
     assert.equal(abrir(AHORA + OCHO_HORAS), null);
@@ -182,7 +169,7 @@ test('HU-13.4 · con 2 caracteres, "Escribe al menos 3 letras o números." sin p
     const nav = await entrar(servidor);
     await nav.get('/buscar');
     const antes = falsa.base.busquedas.length;
-    const tres = await nav.post('/buscar', { texto: ' p  ñ ' }); // "p ñ" son 3: busca (al abrir la página)
+    const tres = await nav.post('/buscar', { texto: ' p  ñ ' });
     assert.equal(tres.estado, 303);
     await nav.get(tres.ubicacion);
     const dos = await nav.post('/buscar', { texto: 'pe' });
@@ -192,7 +179,6 @@ test('HU-13.4 · con 2 caracteres, "Escribe al menos 3 letras o números." sin p
     const json = JSON.parse((await nav.enviarJson('/buscar', { texto: 'pe' })).texto);
     assert.deepEqual([json.mensaje, json.resultados, json.b], ['Escribe al menos 3 letras o números.', [], null]);
     assert.equal(falsa.base.busquedas.length, antes + 1, 'solo la de 3 llegó a la base');
-    // Vacío o solo espacios: a la página vacía, sin aviso.
     const vacio = await nav.post('/buscar', { texto: '    ' });
     assert.deepEqual([vacio.estado, vacio.ubicacion], [303, '/buscar']);
     const sinCampo = await nav.post('/buscar', {});
@@ -247,15 +233,14 @@ test('HU-13.5 · un sobre de otra cuenta, cambiado o vencido: la página vacía,
       assert.deepEqual(enlacesVer(r.texto), [], ruta);
       assert.match(r.texto, /name="texto" type="search" value=""/, ruta);
     };
-    await vacia(beto, deAna); // el sobre de Ana no le sirve a Beto
+    await vacia(beto, deAna);
     const sobre = deAna.slice('/buscar?b='.length);
     await vacia(ana, `/buscar?b=${sobre.slice(0, 30)}${sobre[30] === 'A' ? 'B' : 'A'}${sobre.slice(31)}`);
     const vencido = cerrarSobre({ t: 'peña', c: 'id-ana' }, { clave: CONFIG.claveFirma, proposito: 'buscar', ahora: AHORA - OCHO_HORAS, duracion: OCHO_HORAS });
     await vacia(ana, `/buscar?b=${vencido}`);
     await vacia(ana, '/buscar?b=no-es-un-sobre');
-    await vacia(ana, `/buscar?b=${sobre}&b=${sobre}`); // dos: no es un texto
+    await vacia(ana, `/buscar?b=${sobre}&b=${sobre}`);
     assert.equal(falsa.base.busquedas.length, antes, 'ninguno llegó a la base');
-    // 1 ms antes de vencer, sí.
     const casi = cerrarSobre({ t: 'peña', c: 'id-ana' }, { clave: CONFIG.claveFirma, proposito: 'buscar', ahora: AHORA - OCHO_HORAS + 1, duracion: OCHO_HORAS });
     assert.equal(enlacesVer((await ana.get(`/buscar?b=${casi}`)).texto).length, 2);
   });
@@ -272,7 +257,6 @@ test('HU-13.2 · HU-14 · "Ver" abre la entrevista, y su "Volver" regresa a la b
     assert.equal(pagina.estado, 200);
     assert.match(pagina.texto, /PEÑA ÁLVAREZ PRUEBA/);
     assert.match(pagina.texto, new RegExp(`<a class="boton boton--secundario" href="${ubicacion.replace(/[?]/g, '\\?')}">Volver</a>`));
-    // Un "b" raro no se usa: "Volver" va a la búsqueda vacía.
     const raro = await nav.get(`/entrevistas/${alvarez.id}/ver?desde=buscar&b=%3Cscript%3E`);
     assert.match(raro.texto, /<a class="boton boton--secundario" href="\/buscar">Volver<\/a>/);
   });

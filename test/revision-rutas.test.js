@@ -1,9 +1,5 @@
 'use strict';
 
-// HU-05 y HU-06 · La revisión y el verde o rojo, de punta a punta con el servidor de prueba
-// (Supabase y base falsos). La regla de la base de verdad se prueba en vivo (test-vivo/).
-// Todos los pacientes son inventados (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -20,11 +16,10 @@ const SOLICITUD_MALA = 'No pudimos leer lo que enviaste. Recarga la página e in
 const cuentas = () => [
   { id: 'id-ana', correo: 'ana@prueba.test', contrasena: 'clave-ana-123', perfil: { nombre: 'ANA PRUEBA', rol: 'usuario', activo: true } },
   { id: 'id-beto', correo: 'beto@prueba.test', contrasena: 'clave-beto-123', perfil: { nombre: 'BETO PRUEBA', rol: 'usuario', activo: true } },
-  // Un nombre con HTML adentro: tiene que verse como texto, nunca ejecutarse (CL-05, PYA tanda 6).
+  // Un nombre con HTML adentro: tiene que verse como texto, nunca ejecutarse.
   { id: 'id-raro', correo: 'raro@prueba.test', contrasena: 'clave-raro-123', perfil: { nombre: '<img src=x onerror=alert(1)>', rol: 'usuario', activo: true } },
 ];
 
-/** Un candidato inventado, como lo guarda guardar_censo. */
 const paciente = (orden, piso, { cedula = `99100${orden}`, dias = orden % 2, ingreso = '2026-11-05' } = {}) => ({
   cedula, fecha_ingreso: ingreso, nombre: `PACIENTE ${orden} PRUEBA`, nombre_busqueda: `paciente ${orden} prueba`,
   piso, cama: `Cama ${orden}`, dias, orden,
@@ -37,7 +32,6 @@ function preparar() {
   const falsa = crearBaseFalsa({ reloj: () => AHORA + 1000 * (segundos += 1) });
   const app = crearApp(CONFIG, { clientes: falso.clientes, fabricaDeDatos: falsa.fabrica, reloj: () => AHORA });
   const sembrar = (fecha, filas) => falsa.fabrica(null).guardarCenso(fecha, filas);
-  /** El candidato de un censo por su cédula. */
   const candidato = (fecha, cedula) => [...falsa.base.censos.get(fecha).candidatos.values()].find((c) => c.cedula === cedula);
   return { app, ...falsa, sembrar, candidato };
 }
@@ -63,7 +57,8 @@ test('RNF-03 · sin sesión, la revisión y decidir llevan al login', async () =
     assert.equal(pagina.ubicacion, '/login');
     const pidiendoJson = await nav.get('/revision?dia=2026-11-06', JSON_ACCEPT);
     assert.equal(pidiendoJson.estado, 401);
-    await nav.get('/login'); // para tener un token válido: lo que frena es la falta de sesión
+    // Para tener un token válido: lo que frena es la falta de sesión.
+    await nav.get('/login');
     const sinSesion = await decidir(nav, { candidato: '1', decision: 'entrevistar' });
     assert.equal(sinSesion.estado, 401);
     const sinSesionNiJs = await decidir(nav, { candidato: '1', decision: 'entrevistar' }, {});
@@ -130,7 +125,6 @@ test('HU-05.5 · el aviso del censo anterior con pacientes sin revisar lleva a e
     const { texto } = await nav.get('/revision');
     assert.ok(texto.includes('<a href="/revision?dia=2026-11-05">El censo del 05/11/2026 tiene 2 pacientes sin revisar.</a>'));
     assert.ok(texto.includes('<a href="/revision?dia=2026-11-04">El censo del 04/11/2026 tiene 1 paciente sin revisar.</a>'));
-    // Viendo el del 05, solo se avisa de los anteriores a él.
     const delCinco = await nav.get('/revision?dia=2026-11-05');
     assert.ok(delCinco.texto.includes('El censo del 04/11/2026 tiene 1 paciente sin revisar.'));
     assert.ok(!delCinco.texto.includes('El censo del 06/11/2026'));
@@ -248,8 +242,10 @@ test('HU-06.5 · CB-16 · si otra persona decidió un momento antes, gana ella y
   const c = candidato('2026-11-06', '991003');
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
-    await nav.get('/revision'); // Ana ve al paciente sin decidir…
-    decidirComo(c.id, 'no_entrevistar', 'id-beto'); // …y Beto lo decide primero.
+    // Ana ve al paciente sin decidir…
+    await nav.get('/revision');
+    // …y Beto lo decide primero.
+    decidirComo(c.id, 'no_entrevistar', 'id-beto');
 
     const respuesta = await decidir(nav, { candidato: String(c.id), decision: 'entrevistar', desde: '', dia: '2026-11-06' });
     assert.equal(respuesta.estado, 409);
@@ -261,7 +257,6 @@ test('HU-06.5 · CB-16 · si otra persona decidió un momento antes, gana ella y
     const { texto } = await nav.get('/revision');
     assert.ok(texto.includes('🔴 No entrevistar · BETO PRUEBA'), 'la lista se actualiza con su decisión');
 
-    // Lo mismo si Beto CAMBIÓ la decisión mientras Ana miraba la vieja.
     const cambio = await decidir(nav, { candidato: String(c.id), decision: 'no_entrevistar', desde: 'entrevistar', dia: '2026-11-06' });
     assert.equal(cambio.estado, 409);
   });
@@ -275,9 +270,12 @@ test('CB-16 · HU-06.5 · A→B→A: una pantalla vieja no pisa la decisión de 
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     await nav.get('/revision');
-    const loQueAnaVe = c.decidido_en; // Ana ve el 🟢 que ella misma puso…
-    decidirComo(c.id, 'no_entrevistar', 'id-beto'); // …Beto lo pasa a rojo…
-    decidirComo(c.id, 'entrevistar', 'id-beto'); // …y lo vuelve a verde, con una entrevista nueva.
+    // Ana ve el 🟢 que ella misma puso…
+    const loQueAnaVe = c.decidido_en;
+    // …Beto lo pasa a rojo…
+    decidirComo(c.id, 'no_entrevistar', 'id-beto');
+    // …y lo vuelve a verde, con una entrevista nueva.
+    decidirComo(c.id, 'entrevistar', 'id-beto');
 
     const respuesta = await decidir(nav, { candidato: String(c.id), decision: 'no_entrevistar', desde: 'entrevistar', desde_en: loQueAnaVe, dia: '2026-11-06' });
     assert.equal(respuesta.estado, 409);
@@ -341,7 +339,6 @@ test('base · decidir rechaza lo que no es un candidato, una decisión o un día
       assert.equal(respuesta.estado, 400, JSON.stringify(campos));
       assert.deepEqual(json(respuesta), { error: SOLICITUD_MALA });
     }
-    // Un candidato que no existe en la base tampoco cambia nada.
     const noExiste = await decidir(nav, { candidato: '777', decision: 'entrevistar' });
     assert.equal(noExiste.estado, 400);
     assert.deepEqual(base.decisiones.map((d) => d.id), [777], 'solo llegó a la base el que tenía forma válida');
@@ -385,7 +382,8 @@ test('base · un día sin censo o mal escrito no rompe nada', async () => {
 test('RN-03 · aclaración 2026-11-11 · decidido en un censo posterior: aparece revisado, sin aviso, y se cambia allá', async () => {
   const { app, sembrar, candidato, decidirComo } = preparar();
   await sembrar('2026-11-05', [paciente(3, 'UCI', { dias: 0 }), paciente(4, 'UCI')]);
-  await sembrar('2026-11-06', [paciente(3, 'UCI', { dias: 1 })]); // la misma estancia, al otro día
+  // La misma estancia, al otro día.
+  await sembrar('2026-11-06', [paciente(3, 'UCI', { dias: 1 })]);
   const viejo = candidato('2026-11-05', '991003');
   decidirComo(candidato('2026-11-06', '991003').id, 'no_entrevistar', 'id-beto');
   await conServidor(app, async (servidor) => {
@@ -409,7 +407,8 @@ test('HU-07.1 · HU-07.2 · un rojo de un censo anterior vuelve a "Por revisar" 
   const { app, base, sembrar, candidato, decidirComo } = preparar();
   await sembrar('2026-11-05', [paciente(3, 'UCI', { dias: 0 })]);
   decidirComo(candidato('2026-11-05', '991003').id, 'no_entrevistar', 'id-beto');
-  await sembrar('2026-11-06', [paciente(3, 'UCI', { dias: 1 }), paciente(4, 'UCI')]); // vuelve la misma estancia
+  // Vuelve la misma estancia.
+  await sembrar('2026-11-06', [paciente(3, 'UCI', { dias: 1 }), paciente(4, 'UCI')]);
   const hoy = candidato('2026-11-06', '991003');
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
@@ -419,7 +418,6 @@ test('HU-07.1 · HU-07.2 · un rojo de un censo anterior vuelve a "Por revisar" 
     const enPorRevisar = texto.indexOf('id="titulo-por-revisar"') < texto.indexOf('El 05/11/2026 se marcó');
     assert.ok(enPorRevisar, 'en "Por revisar" (RN-04)');
 
-    // HU-07.2 · "Entrevistar" funciona igual que en HU-06.
     const respuesta = await decidir(nav, { candidato: String(hoy.id), decision: 'entrevistar', desde: '', dia: '2026-11-06' });
     assert.equal(respuesta.estado, 200);
     assert.equal(hoy.decision, 'entrevistar');
@@ -495,7 +493,8 @@ test('RN-03 · HU-07 · rojo y después verde en un censo del medio: ya está re
   await sembrar('2026-11-04', [paciente(3, 'UCI', { dias: 0, ingreso: '2026-11-04' })]);
   decidirComo(candidato('2026-11-04', '991003').id, 'no_entrevistar', 'id-ana');
   await sembrar('2026-11-05', [paciente(3, 'UCI', { dias: 1, ingreso: '2026-11-04' })]);
-  decidirComo(candidato('2026-11-05', '991003').id, 'entrevistar', 'id-beto'); // verde: ya tiene entrevista
+  // Verde: ya tiene entrevista.
+  decidirComo(candidato('2026-11-05', '991003').id, 'entrevistar', 'id-beto');
   await sembrar('2026-11-06', [paciente(3, 'UCI', { dias: 1, ingreso: '2026-11-04' })]);
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);

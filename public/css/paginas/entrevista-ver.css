@@ -1,15 +1,8 @@
-/*
-  PANTALLA · Ver una entrevista (HU-14): cada campo con su valor y "Copiar", para pasarlo al sistema
-  de la clínica. Solo clases de views/entrevista-ver.ejs (CL-12). Primero celular (CL-07): desde
-  360 px, todo lo que se toca mide al menos 44 px. Provisional hasta el pase de diseño (RNF-12).
-*/
-
 .ver h1 {
   margin: 0 0 0.25rem;
   font-size: 1.375rem;
 }
 
-/* HU-14.5 · El estado y quién y cuándo. */
 .ver__estado {
   margin: 0 0 1rem;
   color: var(--texto-suave);
@@ -38,7 +31,6 @@
   color: var(--texto-suave);
 }
 
-/* El valor y su botón en la misma fila; el valor largo (el relato) baja de línea sin empujar el botón. */
 .ver__campo dd {
   display: flex;
   align-items: center;
@@ -51,7 +43,8 @@
   min-width: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
-  white-space: pre-line; /* el relato conserva sus saltos de línea */
+  /* El relato conserva sus saltos de línea. */
+  white-space: pre-line;
 }
 
 .ver__copiar {
@@ -63,7 +56,7 @@
   margin: 0 0 1rem;
 }
 
-/* HU-14.2 · El anuncio de "Copiado" para el lector de pantalla: está, pero no se ve. */
+/* Para el lector de pantalla: está, pero no se ve. */
 .ver__anuncio {
   position: absolute;
   width: 1px;

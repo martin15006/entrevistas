@@ -1,8 +1,6 @@
 'use strict';
 
-// Ayudante de pruebas: un hilo que gasta memoria sin parar. Sirve para comprobar que,
-// si el hilo que abre el censo pasa su tope, se cae ese hilo y no el proceso
-// (test/censo.test.js). Fuera de un hilo aparte no hace nada.
+// Un hilo que gasta memoria sin parar: para probar que el servidor sobrevive.
 
 const { isMainThread } = require('node:worker_threads');
 

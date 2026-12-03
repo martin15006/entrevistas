@@ -1,7 +1,5 @@
 'use strict';
 
-// Pruebas de la base de la tanda 2: configuración, clientes de Supabase, registro y esquema.
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,8 +20,6 @@ function archivosEn(carpeta, extensiones) {
     return extensiones.some((ext) => entrada.name.endsWith(ext)) ? [ruta] : [];
   });
 }
-
-// --- Configuración ---
 
 const ENV = {
   SUPABASE_URL: 'https://prueba.supabase.co',
@@ -69,8 +65,6 @@ test('CB-28 · detrás del hosting se puede decir cuántos proxies hay, para ver
   assert.equal(leerConfiguracion({ ...ENV, PROXIES: 'muchos' }).proxies, 0);
 });
 
-// --- Clientes de Supabase (RNF-05, RNF-06, CL-04) ---
-
 test('RNF-06 · las cookies de la sesión son HttpOnly y SameSite=Lax; Secure solo al publicar', () => {
   assert.deepEqual(opcionesCookie({ produccion: false }), { httpOnly: true, sameSite: 'lax', secure: false, path: '/' });
   assert.equal(opcionesCookie({ produccion: true }).secure, true);
@@ -79,7 +73,6 @@ test('RNF-06 · las cookies de la sesión son HttpOnly y SameSite=Lax; Secure so
 test('RNF-07 · las cookies de Supabase duran como máximo 8 horas, y se pueden seguir borrando', () => {
   assert.equal(OCHO_HORAS, 28800);
   const cuatrocientosDias = 400 * 24 * 60 * 60;
-  // Lo que pide Supabase por defecto (400 días) queda en 8 horas, con nuestras reglas encima.
   assert.deepEqual(
     ajustarOpcionesCookie({ maxAge: cuatrocientosDias, httpOnly: false, sameSite: 'none', path: '/' }, { produccion: true }),
     { maxAge: OCHO_HORAS, httpOnly: true, sameSite: 'lax', secure: true, path: '/' },
@@ -88,7 +81,6 @@ test('RNF-07 · las cookies de Supabase duran como máximo 8 horas, y se pueden 
   assert.equal(ajustarOpcionesCookie({ maxAge: OCHO_HORAS + 1 }, { produccion: false }).maxAge, OCHO_HORAS);
   assert.equal(ajustarOpcionesCookie({ maxAge: 3600 }, { produccion: false }).maxAge, 3600);
   assert.equal(ajustarOpcionesCookie({}, { produccion: false }).maxAge, OCHO_HORAS);
-  // maxAge 0 es como Supabase borra la cookie al cerrar sesión: no se toca.
   assert.equal(ajustarOpcionesCookie({ maxAge: 0 }, { produccion: false }).maxAge, 0);
 });
 
@@ -119,8 +111,6 @@ test('CL-04 · en la aplicación, solo lib/supabase.js y lib/configuracion.js ma
   }
 });
 
-// --- Registro (RNF-08) ---
-
 test('RNF-08 · un error se anota solo con su código, nunca con su texto ni sus detalles', (t) => {
   const registro = t.mock.method(console, 'error', () => {});
   registrarError('guardar estancia', {
@@ -128,7 +118,7 @@ test('RNF-08 · un error se anota solo con su código, nunca con su texto ni sus
     message: 'duplicate key value violates unique constraint',
     details: 'Key (cedula, fecha_ingreso)=(9900000001, 2026-11-06) already exists.',
   });
-  registrarError('leer censo', { code: 'ANA PRUEBA 9900000002' }); // un "código" raro no se anota
+  registrarError('leer censo', { code: 'ANA PRUEBA 9900000002' });
   const texto = registro.mock.calls.map((llamada) => llamada.arguments.join(' ')).join('\n');
   assert.match(texto, /guardar estancia: 23505 \(409\)/);
   assert.match(texto, /leer censo: sin-codigo/);
@@ -136,8 +126,6 @@ test('RNF-08 · un error se anota solo con su código, nunca con su texto ni sus
     assert.ok(!texto.includes(prohibido), `el registro no debe traer "${prohibido}"`);
   }
 });
-
-// --- Esquema de la base (lectura del archivo; la base real la revisa npm run revisar-base) ---
 
 const SQL = leer('database', '01-esquema.sql');
 const SQL_SIN_COMENTARIOS = SQL.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
@@ -172,10 +160,6 @@ test('CL-03 · las funciones con permisos especiales fijan su search_path y no l
 test('CL-02 · la base no tiene dónde guardar entidad, médicos, siniestro, consumo ni N° de admisión', () => {
   assert.doesNotMatch(SQL_SIN_COMENTARIOS.toLowerCase(), /entidad|medico|siniestro|consumo|admision/);
 });
-
-// --- 02-proteger-registros.sql (revisión PYA de la tanda 2) ---
-// Estas pruebas leen el archivo. Los guardias se prueban de verdad, contra la base, con
-// cuentas de prueba en la tanda del login (ver Hallazgos del pacto).
 
 const SQL02 = leer('database', '02-proteger-registros.sql');
 const SQL02_SIN_COMENTARIOS = SQL02.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
@@ -213,8 +197,6 @@ test('CL-02 · los compañeros no ven el correo de los demás; visitantes sin ac
   assert.match(SQL02, /alter default privileges in schema public revoke all on tables from anon;/);
 });
 
-// --- 05-guardar-censo.sql (tanda 4). Lo de verdad se prueba en vivo (test-vivo/). ---
-
 const SQL05 = leer('database', '05-guardar-censo.sql');
 const SQL05_SIN_COMENTARIOS = SQL05.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
 
@@ -241,8 +223,6 @@ test('CL-02 · guardar_censo solo lee de cada fila los datos permitidos', () => 
   assert.deepEqual([...new Set(columnas)].sort(), ['cama', 'cedula', 'dias', 'fecha_ingreso', 'nombre', 'nombre_busqueda', 'orden', 'piso']);
 });
 
-// --- 06-revision.sql (tanda 5). Lo de verdad se prueba en vivo (test-vivo/). ---
-
 const SQL06 = leer('database', '06-revision.sql');
 const SQL06_SIN_COMENTARIOS = SQL06.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
 const FUNCIONES_06 = { por_revisar: 'bigint, date, text', revision_del_censo: 'date', decidir_candidato: 'bigint, text, text' };
@@ -268,8 +248,6 @@ test('RN-08 · el guardia de candidatos no deja que una decisión vuelva a "sin 
   assert.match(SQL06_SIN_COMENTARIOS, /if new\.decision is null then\s+raise exception/);
   assert.match(leer('database', 'global.sql'), /if new\.decision is null then\s+raise exception/, 'y global.sql trae la versión nueva');
 });
-
-// --- 07-decidir-por-una-sola-puerta.sql (revisión PYA de la tanda 5). En vivo: test-vivo/. ---
 
 const SQL07 = leer('database', '07-decidir-por-una-sola-puerta.sql');
 const SQL07_SIN_COMENTARIOS = SQL07.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
@@ -299,8 +277,6 @@ test('CB-16 · RN-07 · decidir aparta también la entrevista, compara la hora y
   assert.match(SQL07_SIN_COMENTARIOS, /delete from public\.entrevistas where id = v_entrevista;\s+if not found then\s+raise exception/);
 });
 
-// --- 08-recordar-rojo-anterior.sql (tanda 6). En vivo: test-vivo/. ---
-
 const SQL08 = leer('database', '08-recordar-rojo-anterior.sql');
 const SQL08_SIN_COMENTARIOS = SQL08.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
 
@@ -313,8 +289,6 @@ test('HU-07.1 · HU-07.3 · RN-04 · el rojo anterior es de la MISMA estancia, d
   assert.ok(GLOBAL.includes("'rojo_anterior', case when rojo.fecha is not null"), 'y global.sql trae la versión nueva');
 });
 
-// --- 09-entrevistas-por-estado.sql (tanda 8). En vivo: test-vivo/. ---
-
 const SQL09 = leer('database', '09-entrevistas-por-estado.sql');
 const SQL09_SIN_COMENTARIOS = SQL09.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
 
@@ -324,7 +298,6 @@ test('HU-08 · CL-03 · entrevistas_del_dia solo lee, con los permisos de quien 
   assert.match(SQL09_SIN_COMENTARIOS, /if not \(select public\.es_cuenta_activa\(\)\) then\s+raise exception/);
   assert.ok(SQL09.includes('revoke execute on function public.entrevistas_del_dia(date) from public, anon;'));
   assert.ok(SQL09.includes('grant execute on function public.entrevistas_del_dia(date) to authenticated;'));
-  // HU-08.2: las pendientes de cualquier censo; HU-08.3: las otras, solo del censo elegido.
   assert.match(SQL09_SIN_COMENTARIOS, /where i\.estado = 'pendiente'\s+\)/);
   assert.match(SQL09_SIN_COMENTARIOS, /where i\.estado = 'entrevistado' and c\.censo_id = v_id/);
   assert.match(SQL09_SIN_COMENTARIOS, /where i\.estado = 'salio' and c\.censo_id = v_id/);
@@ -332,11 +305,8 @@ test('HU-08 · CL-03 · entrevistas_del_dia solo lee, con los permisos de quien 
   assert.ok(GLOBAL.includes('create or replace function public.entrevistas_del_dia(p_fecha date default null)'));
 });
 
-// --- 10-llenar-la-entrevista.sql (tanda 9). En vivo: test-vivo/. ---
-
 const SQL10 = leer('database', '10-llenar-la-entrevista.sql');
 const SQL10_SIN_COMENTARIOS = SQL10.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
-/** El cuerpo de una función de SQL10 (desde su create hasta el $$; que la cierra). */
 const funcion10 = (nombre) => new RegExp(`create or replace function public\\.${nombre}\\([\\s\\S]*?\\$\\$;`).exec(SQL10_SIN_COMENTARIOS)?.[0] ?? '';
 
 test('CL-03 · llenar una entrevista es por una sola puerta: las cuentas no cambian la tabla directo', () => {
@@ -393,7 +363,6 @@ test('HU-09 · CL-03 · ver_entrevista y entrevistas_del_dia solo leen, con los 
 test('RN-13 · CB-27 · un solo reloj: la base dice qué día es hoy en Colombia y si "En curso" sigue (15 minutos)', () => {
   assert.match(funcion10('hoy_colombia'), /select \(now\(\) at time zone 'America\/Bogota'\)::date/);
   assert.match(funcion10('en_curso_vigente'), /p_desde is not null and p_desde > now\(\) - interval '15 minutes'/);
-  // Solo se dice quién la está haciendo si es OTRA persona y sigue vigente (lista y formulario).
   const otraPersona = /case when i\.en_curso_por is distinct from v_yo and public\.en_curso_vigente\(i\.en_curso_desde\)\s+then pc\.nombre end/;
   assert.match(funcion10('entrevistas_del_dia'), otraPersona);
   assert.match(funcion10('ver_entrevista'), otraPersona);
@@ -401,7 +370,6 @@ test('RN-13 · CB-27 · un solo reloj: la base dice qué día es hoy en Colombia
 });
 
 test('RN-13 · al guardarse o marcarse "Salió", la entrevista deja de estar "En curso" (en 10 y en global.sql)', () => {
-  // En global.sql también se suelta a quien se la quitaron con "Abrir igual" (database/12).
   const soltarAlCambiar = /if new\.estado is distinct from old\.estado then\s+new\.en_curso_por := null; new\.en_curso_desde := null;\s+(new\.en_curso_previo_por := null; new\.en_curso_previo_desde := null;\s+)?end if;\s+return new;/;
   assert.match(SQL10_SIN_COMENTARIOS, soltarAlCambiar);
   assert.match(GLOBAL.split('\n').map((l) => l.replace(/--.*$/, '')).join('\n'), soltarAlCambiar);
@@ -426,14 +394,12 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron son las hechas ESE día 
 test('CB-17 · RN-10 · guardar aparta la entrevista, no pisa una ya guardada y la base revisa la fecha', () => {
   const cuerpo = funcion10('guardar_entrevista');
   assert.match(cuerpo, /from public\.entrevistas where id = p_id\s+for update;\s+if not found then/);
-  // CB-24 · El mismo guardado otra vez es un ok solo si los datos son LOS MISMOS (PYA tanda 9).
   assert.match(cuerpo, /is not distinct from \(v_edad, v_fecha, v_hora, v_lugar, v_direccion, v_telefono, v_tipo, v_relato, v_placa, v_no_sabe\)/);
   assert.match(cuerpo, /if v_estado = 'entrevistado' then\s+if v_entrevistado_por = v_yo and v_igual then/);
   assert.match(cuerpo, /'ya_entrevistado'/);
   assert.match(cuerpo, /if v_estado = 'salio' then/);
   assert.match(cuerpo, /if v_fecha > public\.hoy_colombia\(\) then\s+raise exception/);
   assert.match(cuerpo, /set\s+estado = 'entrevistado',/);
-  // RN-10 · La base limpia el texto como el servidor: un lugar o un relato invisibles no cuentan.
   assert.match(cuerpo, /v_lugar := public\.texto_limpio\(p_datos ->> 'lugar'\);/);
   assert.match(cuerpo, /v_direccion := public\.texto_limpio\(p_datos ->> 'direccion'\);/);
   assert.match(cuerpo, /v_relato := public\.texto_limpio\(p_datos ->> 'relato', true\);/);
@@ -448,8 +414,6 @@ test('RN-13 · HU-09.9 · abrir no le quita a otra persona su "En curso" sin "Ab
   assert.match(funcion10('soltar_entrevista'), /where id = p_id and en_curso_por = \(select auth\.uid\(\)\) and en_curso_desde = p_desde;/);
   assert.match(funcion10('soltar_mis_entrevistas'), /where en_curso_por = \(select auth\.uid\(\)\) and estado = 'pendiente';/);
 });
-
-// --- 11-pedir-el-rojo-salio-e-historial.sql (tanda 10, enmienda 6). En vivo: test-vivo/. ---
 
 const SQL11 = leer('database', '11-pedir-el-rojo-salio-e-historial.sql');
 const SQL11_SIN_COMENTARIOS = SQL11.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
@@ -467,7 +431,6 @@ test('RN-14 · CL-03 · el historial y los pedidos: solo los leen las cuentas ac
   }
   assert.match(SQL11_SIN_COMENTARIOS, /create policy "cuentas activas leen el historial" on public\.historial\s+for select to authenticated using \(\(select public\.es_cuenta_activa\(\)\)\);/);
   assert.doesNotMatch(SQL11_SIN_COMENTARIOS, /grant (insert|update|delete|all)/i);
-  // CL-02 · Ninguna de las dos guarda datos del censo ni de la entrevista: solo qué, quién y cuándo.
   const tablas = (/create table public\.historial \([\s\S]*?\);/.exec(SQL11_SIN_COMENTARIOS)[0]
     + /create table public\.pedidos_rojo \([\s\S]*?\);/.exec(SQL11_SIN_COMENTARIOS)[0]).toLowerCase();
   assert.doesNotMatch(tablas, /cedula|nombre|relato|lugar|telefono|direccion|placa/);
@@ -484,7 +447,6 @@ test('RN-14 · el historial no se cambia ni se borra (solo la limpieza de prueba
   for (const accion of ['pedir_rojo', 'confirmar_rojo', 'cancelar_rojo', 'retirar_rojo', 'rojo_vencido', 'pedido_sin_efecto']) {
     assert.ok(SQL11_SIN_COMENTARIOS.includes(`'${accion}'`), accion);
   }
-  // La limpieza de las pruebas borra primero su historial y sus pedidos.
   const limpiar = funcion11('limpiar_pruebas');
   assert.ok(limpiar.indexOf('delete from public.historial') < limpiar.indexOf('delete from public.entrevistas'));
   assert.ok(limpiar.indexOf('delete from public.pedidos_rojo') < limpiar.indexOf('delete from public.entrevistas'));
@@ -499,7 +461,6 @@ test('HU-06.6 · HU-06.7 · el rojo sobre una entrevista que OTRA persona está 
   assert.match(decidir, /perform public\.anular_pedidos\(v_entrevista, v_yo, 'rojo'\);/);
   assert.ok(GLOBAL.includes('grant execute on function public.decidir_candidato(bigint, text, text, timestamptz, boolean) to authenticated;'));
   assert.ok(!GLOBAL.includes('function public.decidir_candidato(bigint, text, text, timestamptz)'), 'global.sql sin la firma vieja');
-  // Responder solo quien la está haciendo; retirar solo quien pidió.
   assert.match(funcion11('responder_pedido_rojo'), /if v\.para is distinct from v_yo then return jsonb_build_object\('resultado', 'no_es_tuyo'\)/);
   assert.match(funcion11('retirar_pedido_rojo'), /if v\.pedido_por is distinct from v_yo then return jsonb_build_object\('resultado', 'no_es_tuyo'\)/);
 });
@@ -509,7 +470,6 @@ test('HU-06.7 · el rojo del pedido queda a nombre de quien lo pidió, y nadie l
   assert.match(aplicar, /perform set_config\('entrevistas\.decide_por', v\.pedido_por::text, true\);\s+update public\.candidatos set decision = 'no_entrevistar'/);
   assert.match(aplicar, /perform set_config\('entrevistas\.decide_por', '', true\);/);
   assert.match(funcion11('proteger_candidato'), /new\.decidido_por := coalesce\(nullif\(current_setting\('entrevistas\.decide_por', true\), ''\)::uuid, yo\);/);
-  // Primero el pedido y después la entrevista, en todas: así dos acciones a la vez no se traban.
   assert.ok(aplicar.indexOf('from public.pedidos_rojo where id = p_pedido for update') < aplicar.indexOf('from public.entrevistas i'));
   for (const nombre of ['guardar_entrevista', 'marcar_salio']) {
     const cuerpo = funcion11(nombre);
@@ -540,8 +500,6 @@ test('HU-10 · Salió y Deshacer por sus funciones; Deshacer solo hasta 3 días'
   }
 });
 
-// --- 12-proteger-el-pedido-de-rojo.sql (PYA tanda 10 y decisiones de Martín, 2026-11-17). En vivo: test-vivo/. ---
-
 const SQL12 = leer('database', '12-proteger-el-pedido-de-rojo.sql');
 const SQL12_SIN_COMENTARIOS = SQL12.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
 const funcion12 = (nombre) => new RegExp(`create or replace function public\\.${nombre}\\([\\s\\S]*?\\$\\$;`).exec(SQL12_SIN_COMENTARIOS)?.[0] ?? '';
@@ -553,14 +511,12 @@ test('HU-06.6 · HU-09.9 · "Abrir igual" guarda a quién se le quitó, y el roj
   const abrir = funcion12('abrir_entrevista');
   assert.match(abrir, /en_curso_previo_por = v_por, en_curso_previo_desde = v_desde/);
   assert.match(abrir, /elsif v_previo_por = v_yo then\s+update public\.entrevistas set en_curso_por = v_yo, en_curso_desde = now\(\),\s+en_curso_previo_por = null/);
-  // Al cambiar de estado, ya nadie la está haciendo: tampoco quien se la quitaron.
   assert.match(funcion12('proteger_entrevista'), /if new\.estado is distinct from old\.estado then\s+new\.en_curso_por := null; new\.en_curso_desde := null;\s+new\.en_curso_previo_por := null; new\.en_curso_previo_desde := null;/);
   assert.match(funcion12('soltar_entrevista'), /where id = p_id and en_curso_previo_por = \(select auth\.uid\(\)\) and en_curso_previo_desde = p_desde;/);
   assert.match(funcion12('soltar_mis_entrevistas'), /where en_curso_previo_por = \(select auth\.uid\(\)\) and estado = 'pendiente';/);
   const decidir = funcion12('decidir_candidato');
   assert.match(decidir, /v_otra := public\.otra_persona_en_curso\(v_en_curso_por, v_en_curso_desde, v_previo_por, v_previo_desde, v_yo\);\s+if p_decision = 'no_entrevistar' and v_estado = 'pendiente' and v_otra is not null then/);
   assert.match(decidir, /values \(v_entrevista, p_candidato, v_yo, v_otra, now\(\) \+ interval '3 minutes'\)/);
-  // CB-24 · "Le avisamos a…" dice a quién se le pidió de verdad.
   assert.match(decidir, /'para', \(select nombre from public\.perfiles where id = v_pedido_para\)/);
   assert.match(funcion12('revision_del_censo'), /where id = public\.otra_persona_en_curso\(i\.en_curso_por, i\.en_curso_desde, i\.en_curso_previo_por, i\.en_curso_previo_desde, v_yo\)/);
 });
@@ -571,7 +527,6 @@ test('Martín 2026-11-17 · solo quien la hace marca Salió; un Salió de más d
   assert.match(decidir, /if v_estado = 'salio' and not public\.se_puede_deshacer\(v_salio_en\) then\s+return jsonb_build_object\('resultado', 'salio_bloqueado'\);/);
   assert.match(funcion12('revision_del_censo'), /'salio_bloqueado', coalesce\(i\.candidato_id = c\.id and i\.estado = 'salio' and not public\.se_puede_deshacer\(i\.salio_en\), false\)/);
   assert.match(decidir, /p\.pedido_por = v_yo and p\.estado = 'cancelado'\s+and p\.respondido_por = v_otra and public\.en_curso_vigente\(p\.respondido_en\)\) then\s+return jsonb_build_object\('resultado', 'pedido_cancelado'/);
-  // El orden de las preguntas: no insistir va antes de preguntar si se pide.
   assert.ok(decidir.indexOf("'pedido_cancelado'") < decidir.indexOf("'resultado', 'en_curso'"));
 });
 
@@ -586,7 +541,6 @@ test('HU-06.7 · el rojo sale a nombre de otra persona solo con su pedido pendie
   assert.match(funcion12('anotar_decision'), /insert into public\.historial \(accion, por, en, candidato_id, entrevista_id, detalle\)[\s\S]*new\.decidido_por, new\.decidido_en, new\.id/);
   assert.match(funcion12('anular_pedidos'), /set estado = 'sin_efecto', respondido_en = now\(\), motivo = p_motivo/);
   assert.match(funcion12('pedido_rojo'), /'motivo', p\.motivo/);
-  // decidir no hereda un nombre que quedó puesto: lo borra antes de decidir.
   assert.match(funcion12('decidir_candidato'), /perform set_config\('entrevistas\.decide_por', '', true\);\s+perform set_config\('entrevistas\.decide_en', '', true\);/);
 });
 
@@ -637,8 +591,6 @@ test('RN-02 · RN-10 · la base exige una estancia por cédula y fecha, y los 5 
   }
 });
 
-// --- 13-corregir-la-entrevista.sql (HU-11, enmienda 9, tanda 11). En vivo: test-vivo/. ---
-
 const SQL13 = leer('database', '13-corregir-la-entrevista.sql');
 const SQL13_SIN_COMENTARIOS = SQL13.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
 const funcion13 = (nombre) => new RegExp(`create or replace function public\\.${nombre}\\([\\s\\S]*?\\$\\$;`).exec(SQL13_SIN_COMENTARIOS)?.[0] ?? '';
@@ -652,11 +604,8 @@ test('HU-11.1 · enmienda 9 · corregir es por una sola puerta: solo una Entrevi
   assert.match(corregir, /if not public\.se_puede_corregir\(v_entrevistado_en\) then\s+return jsonb_build_object\('resultado', 'vencido'\);/);
   assert.match(corregir, /if v_version is distinct from p_version then\s+return jsonb_build_object\('resultado', 'ya_corregida'/);
   assert.match(corregir, /if v_fecha > public\.hoy_colombia\(\) then/);
-  // CB-24 · El mismo guardado es un ok, y va antes del plazo y de la versión (no hay nada que cambiar).
-  // Cada uno tiene que estar (indexOf > 0): si faltara uno, la comparación daría verde sola (PYA tanda 11).
   const [igual, vencido, version] = ['if v_igual then', "'vencido'", "'ya_corregida'"].map((x) => corregir.indexOf(x));
   assert.ok(igual > 0 && igual < vencido && vencido < version, 'igual, después el plazo, después la versión');
-  // RN-10 · Lo escrito se limpia igual que al llenarla (sin invisibles ni espacios de más).
   assert.match(corregir, /v_lugar := public\.texto_limpio\(p_datos ->> 'lugar'\);/);
   assert.match(corregir, /v_direccion := public\.texto_limpio\(p_datos ->> 'direccion'\);/);
   assert.match(corregir, /v_relato := public\.texto_limpio\(p_datos ->> 'relato', true\);/);
@@ -676,19 +625,15 @@ test('RN-14 · CL-02 · cada corrección queda en el historial con los NOMBRES d
   assert.match(SQL13_SIN_COMENTARIOS, /alter table public\.historial add constraint historial_accion_check check \(accion in \([^)]*'pedido_sin_efecto', 'corregir'\)\);/);
   const anotar = funcion13('anotar_estado');
   const CAMPOS = ['edad', 'fecha_accidente', 'hora_accidente', 'lugar', 'direccion', 'telefono', 'tipo_declaracion', 'relato', 'placa', 'placa_no_sabe'];
-  // Se anota cuando cambia algún dato (no cuando cambia una columna que se puede poner a mano).
   assert.match(anotar, /elsif old\.estado = 'entrevistado' and new\.estado = 'entrevistado' and \(\s+new\.edad, new\.fecha_accidente,[\s\S]*?\) is distinct from \(\s+old\.edad,/);
-  // PYA tanda 11 · Quién y cuándo, de la sesión y del reloj de la base: nunca de la fila (ni en Salió).
   assert.match(anotar, /values \('corregir', \(select auth\.uid\(\)\), now\(\), new\.candidato_id, new\.id,/);
   assert.match(anotar, /values \('salio', \(select auth\.uid\(\)\), new\.candidato_id, new\.id\);/);
   assert.doesNotMatch(anotar, /new\.(corregido_por|corregido_en|salio_por)\b/);
 
-  // CL-02 · Lo que se guarda: la llave "campos" con los NOMBRES, armada solo con comparaciones.
   const valores = anotar.slice(anotar.indexOf("values ('corregir'"), anotar.indexOf('end if;', anotar.indexOf("values ('corregir'")));
   assert.match(valores, /jsonb_build_object\('campos', \(\s+select coalesce\(jsonb_agg\(c\.campo order by c\.orden\), '\[\]'::jsonb\)/);
   const tuplas = [...valores.matchAll(/\((\d+), '(\w+)', old\.(\w+) is distinct from new\.(\w+)\)/g)];
   assert.deepEqual(tuplas.map((t) => [Number(t[1]), t[2], t[3], t[4]]), CAMPOS.map((c, i) => [i + 1, c, c, c]), 'los 10 campos, cada uno comparado consigo mismo');
-  // Fuera de esas comparaciones no queda ningún dato de la fila, ni la fila entera.
   const sinComparaciones = valores.replace(/old\.(\w+) is distinct from new\.\1/g, '');
   assert.deepEqual([...new Set([...sinComparaciones.matchAll(/\b(?:old|new)\.(\w+)/g)].map((m) => m[1]))].sort(), ['candidato_id', 'id']);
   assert.doesNotMatch(valores, /to_jsonb|row_to_json|hstore|jsonb_populate|json_build_object\(\s*'antes'/i);
@@ -705,8 +650,6 @@ test('HU-11.2 · las pantallas leen quién la hizo y quién la corrigió, la ver
   for (const nombre of ['ver_entrevista', 'entrevistas_del_dia']) assert.doesNotMatch(funcion13(nombre), /security definer|insert |update |delete /, `${nombre} solo lee`);
 });
 
-// --- 14-ver-la-entrevista.sql (HU-14, tanda 12). En vivo: test-vivo/. ---
-
 test('HU-14.5 · ver_entrevista trae quién marcó Salió y cuándo, y sigue solo leyendo', () => {
   const SQL14 = leer('database', '14-ver-la-entrevista.sql').split('\n').map((l) => l.replace(/--.*$/, '')).join('\n');
   const ver = /create or replace function public\.ver_entrevista\([\s\S]*?\$\$;/.exec(SQL14)?.[0] ?? '';
@@ -715,13 +658,10 @@ test('HU-14.5 · ver_entrevista trae quién marcó Salió y cuándo, y sigue sol
   assert.match(ver, /security invoker/);
   assert.match(ver, /begin\s+if not \(select public\.es_cuenta_activa\(\)\) then/);
   assert.doesNotMatch(ver, /security definer|insert |update |delete /, 'solo lee');
-  // Lo de HU-11 sigue ahí (este archivo reemplaza la función entera).
   assert.match(ver, /'corregido_por', pco\.nombre, 'corregido_en', i\.corregido_en,/);
   assert.match(ver, /'puede_corregir', i\.estado = 'entrevistado' and public\.se_puede_corregir\(i\.entrevistado_en\)/);
   assert.ok(SQL14.includes('grant execute on function public.ver_entrevista(bigint) to authenticated;'));
 });
-
-// --- 15-buscar-entrevistas.sql (HU-13, tanda 13, enmienda 10). En vivo: test-vivo/. ---
 
 test('HU-13 · CB-15 · enmienda 10 · buscar_entrevistas solo lee, sin LIKE (los comodines son texto), 50 y si hay más', () => {
   const SQL15 = leer('database', '15-buscar-entrevistas.sql').split('\n').map((l) => l.replace(/--.*$/, '')).join('\n');
@@ -731,18 +671,14 @@ test('HU-13 · CB-15 · enmienda 10 · buscar_entrevistas solo lee, sin LIKE (lo
   assert.match(buscar, /set search_path = ''/);
   assert.match(buscar, /begin\s+if not \(select public\.es_cuenta_activa\(\)\) then/, 'lo primero: la cuenta activa');
   assert.doesNotMatch(buscar, /security definer|insert |update |delete /, 'solo lee');
-  // CB-15 · Nada que interprete "%" o "_": ni LIKE, ni ILIKE, ni SIMILAR TO, ni expresiones regulares.
+  // Nada que interprete "%" o "_": ni LIKE, ni ILIKE, ni SIMILAR TO, ni expresiones regulares.
   assert.doesNotMatch(buscar, /\blike\b|\bilike\b|similar to|~|regexp_/i);
-  // HU-13.1 · Basta 1 carácter de cédula (lo escrito ya tiene 3: "1.2" busca las que empiezan por 12; PYA tanda 13).
   assert.match(buscar, /\(char_length\(p_cedula\) >= 1 and starts_with\(e\.cedula, p_cedula\)\)\s+or strpos\(e\.nombre_busqueda, p_texto\) > 0/);
-  // HU-13.4 · Al menos 3 (y hasta 100), también en la base.
   assert.match(buscar, /if char_length\(coalesce\(p_texto, ''\)\) < 3 or char_length\(p_texto\) > 100\s+or char_length\(coalesce\(p_cedula, ''\)\) > 100 then/);
-  // HU-13.2 · Del censo más reciente al más antiguo. Enmienda 10 · 51 para saber si hay más; se devuelven 50.
   assert.match(buscar, /order by z\.fecha desc, i\.id desc\s+limit 51/);
   assert.match(buscar, /order by r\.fecha desc, r\.id desc\)/);
   assert.match(buscar, /where n <= 50\)/);
   assert.match(buscar, /'hay_mas', jsonb_array_length\(v_filas\) > 50/);
-  // CL-02 · Solo lo que muestra la pantalla.
   assert.match(buscar, /'id', r\.id, 'estado', r\.estado, 'nombre', r\.nombre, 'cedula', r\.cedula,\s+'piso', r\.piso, 'cama', r\.cama, 'censo_fecha', r\.fecha/);
   assert.ok(SQL15.includes('revoke execute on function public.buscar_entrevistas(text, text) from public, anon;'));
   assert.ok(SQL15.includes('grant execute on function public.buscar_entrevistas(text, text) to authenticated;'));

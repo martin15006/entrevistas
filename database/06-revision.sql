@@ -1,22 +1,5 @@
--- =====================================================================
--- Entrevistas · 06 · La revisión del censo y la decisión en verde o rojo (HU-05, HU-06)
--- Historial: sexto paso, se aplica DESPUÉS de 05-guardar-censo.sql.
--- Para una base NUEVA no se usa este archivo: se pega database/global.sql (CL-11).
---
--- Tres funciones y un ajuste a un guardia. Todas corren con los permisos de quien las llama
--- (security invoker): el RLS y los guardias siguen aplicando, y cada decisión queda a su nombre.
---
--- ¿Cuándo un candidato ya está revisado? (HU-05.3, RN-03 y la aclaración del 2026-11-11)
---   · si se decidió en este censo, o
---   · si su estancia ya tiene entrevista (en cualquier estado, RN-03), o
---   · si su estancia se decidió en un censo POSTERIOR (así nadie lo verifica dos veces).
--- Un rojo de un censo ANTERIOR no cuenta: vuelve a "Por revisar" (RN-04, el aviso es HU-07).
--- =====================================================================
+-- 06 · La revisión del censo y decidir en verde o rojo.
 
-
--- ---------------------------------------------------------------------
--- 1. La regla de "Por revisar", en un solo lugar: la usan la lista y el aviso de HU-05.5.
--- ---------------------------------------------------------------------
 create or replace function public.por_revisar(p_estancia bigint, p_fecha date, p_decision text)
 returns boolean
 language sql
@@ -36,12 +19,6 @@ $$;
 revoke execute on function public.por_revisar(bigint, date, text) from public, anon;
 grant execute on function public.por_revisar(bigint, date, text) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 2. Todo lo que muestra la pantalla de revisión, en una sola consulta (HU-05).
---    p_fecha null = el censo más reciente (HU-05.1). Supabase entrega máximo 1.000 filas por
---    consulta: por eso los pendientes de los días anteriores se cuentan aquí y no en el servidor.
--- ---------------------------------------------------------------------
 create or replace function public.revision_del_censo(p_fecha date default null)
 returns jsonb
 language plpgsql
@@ -64,7 +41,6 @@ begin
   end if;
 
   return jsonb_build_object(
-    -- Los días para el selector (HU-05.1), del más nuevo al más viejo.
     'dias', coalesce((
       select jsonb_agg(d.fecha order by d.fecha desc)
       from (select fecha from public.censos order by fecha desc limit 60) d
@@ -73,7 +49,6 @@ begin
     'censo', case when v_id is null then null
                   else jsonb_build_object('id', v_id, 'fecha', v_fecha) end,
 
-    -- Los candidatos, en el orden de las filas del censo (RN-09).
     'candidatos', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', c.id, 'piso', c.piso, 'cama', c.cama, 'dias', c.dias, 'orden', c.orden,
@@ -81,7 +56,6 @@ begin
         'por_revisar', public.por_revisar(c.estancia_id, v_fecha, c.decision),
         'decision', c.decision, 'decidido_por', pd.nombre, 'decidido_en', c.decidido_en,
         'entrevista_hecha', coalesce(i.candidato_id = c.id and i.estado = 'entrevistado', false),
-        -- La decisión que manda y se tomó en OTRO censo: ahí es donde se cambia.
         'otra', case
           when i.id is not null and (c.decision is null or i.candidato_id <> c.id) then
             jsonb_build_object('decision', 'entrevistar', 'por', origen.nombre,
@@ -114,7 +88,6 @@ begin
       where c.censo_id = v_id
     ), '[]'::jsonb),
 
-    -- HU-05.5 · Los censos ANTERIORES que todavía tienen pacientes por revisar.
     'pendientes', coalesce((
       select jsonb_agg(jsonb_build_object('fecha', t.fecha, 'pendientes', t.n) order by t.fecha desc)
       from (
@@ -132,13 +105,6 @@ $$;
 revoke execute on function public.revision_del_censo(date) from public, anon;
 grant execute on function public.revision_del_censo(date) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 3. Decidir en verde o rojo, o cambiar la decisión (HU-06, RN-05, RN-07, RN-08).
---    p_desde es la decisión que la pantalla mostraba (null = "sin decidir"). Si ya no es la
---    que hay, alguien decidió antes: gana el primero (CB-16) y se responde quién fue.
---    Respuesta: { resultado: 'ok' | 'ya_revisado' | 'ya_entrevistado' | 'no_existe', por }.
--- ---------------------------------------------------------------------
 create or replace function public.decidir_candidato(p_candidato bigint, p_decision text, p_desde text default null)
 returns jsonb
 language plpgsql
@@ -172,15 +138,12 @@ begin
     return jsonb_build_object('resultado', 'no_existe');
   end if;
 
-  -- CB-16 · Las decisiones sobre un mismo paciente (en cualquier censo) se hacen en fila:
-  -- quien llega segundo espera aquí y después ve lo que decidió el primero.
   perform 1 from public.estancias where id = v_estancia for update;
 
   select decision, decidido_por into v_decision, v_por from public.candidatos where id = p_candidato;
   select id, candidato_id, estado into v_entrevista, v_entrevista_de, v_estado
   from public.entrevistas where estancia_id = v_estancia;
 
-  -- Ya se decidió en otro censo (RN-03, o uno posterior): se cambia allá, no aquí.
   if v_entrevista is not null and v_entrevista_de <> p_candidato then
     select decidido_por into v_otro_por from public.candidatos where id = v_entrevista_de;
     return jsonb_build_object('resultado', 'ya_revisado',
@@ -197,31 +160,26 @@ begin
       'por', (select nombre from public.perfiles where id = v_otro_por));
   end if;
 
-  -- La pantalla mostraba otra cosa: alguien decidió un momento antes (HU-06.5, CB-16).
   if v_decision is distinct from p_desde then
     if v_decision = p_decision and v_por = v_yo then
-      return jsonb_build_object('resultado', 'ok'); -- CB-24: el mismo toque llegó dos veces
+      return jsonb_build_object('resultado', 'ok');
     end if;
     return jsonb_build_object('resultado', 'ya_revisado',
       'por', (select nombre from public.perfiles where id = v_por));
   end if;
   if v_decision = p_decision then
-    return jsonb_build_object('resultado', 'ok'); -- ya estaba así: nada que cambiar
+    return jsonb_build_object('resultado', 'ok');
   end if;
 
-  -- RN-07 · CB-11 · Con la entrevista hecha, la decisión ya no cambia.
   if v_estado = 'entrevistado' then
     return jsonb_build_object('resultado', 'ya_entrevistado');
   end if;
 
-  -- El guardia de candidatos pone quién y cuándo (RN-08).
   update public.candidatos set decision = p_decision where id = p_candidato;
   if p_decision = 'entrevistar' then
-    -- RN-05 · Verde crea la entrevista Pendiente, ligada a este censo.
     insert into public.entrevistas (estancia_id, candidato_id, creado_por)
     values (v_estancia, p_candidato, v_yo);
   elsif v_entrevista is not null then
-    -- RN-07 · De verde a rojo se borra la entrevista Pendiente o Salió.
     delete from public.entrevistas where id = v_entrevista;
   end if;
 
@@ -231,11 +189,6 @@ $$;
 revoke execute on function public.decidir_candidato(bigint, text, text) from public, anon;
 grant execute on function public.decidir_candidato(bigint, text, text) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 4. Guardia de candidatos (02, ajustado): además, una decisión no vuelve a "sin decidir".
---    Se puede cambiar de color (RN-07), pero no borrar quién la tomó (RN-08).
--- ---------------------------------------------------------------------
 create or replace function public.proteger_candidato()
 returns trigger
 language plpgsql
@@ -247,7 +200,7 @@ begin
   if yo is null then return new; end if;
 
   if tg_op = 'INSERT' then
-    new.decision := null; new.decidido_por := null; new.decidido_en := null; -- nace sin decidir
+    new.decision := null; new.decidido_por := null; new.decidido_en := null;
     return new;
   end if;
 

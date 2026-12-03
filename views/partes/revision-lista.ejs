@@ -1,15 +1,10 @@
-<%#
-  HU-05 y HU-06 · La lista de la revisión. Es lo que public/js/revision.js reemplaza después de
-  cada decisión, sin recargar la página. Recibe: r (lib/revision.js), aviso y csrf.
-  Cada botón es un formulario: sin JavaScript también funciona.
--%>
+<%# public/js/revision.js reemplaza esta lista después de cada decisión. -%>
 <% const claseDe = (decision) => (decision === 'entrevistar' ? 'boton--verde' : 'boton--rojo'); -%>
 <div id="revision-lista" class="revision__lista" data-dia="<%= r.censo ? r.censo.fecha : '' %>">
   <% if (locals.aviso) { %>
     <p class="aviso aviso--error" role="alert"><%= locals.aviso %></p>
   <% } %>
   <% if (locals.pregunta) { %>
-    <%# HU-06.6 sin JavaScript · Otra persona la está haciendo: pedirle el rojo ("No entrevistar") o "Cancelar". %>
     <div class="aviso revision__pregunta" role="alert">
       <p><%= locals.pregunta.texto %></p>
       <form class="acciones" method="post" action="/revision/decidir">
@@ -27,7 +22,6 @@
     <p class="aviso"><%= r.mensaje %></p>
   <% } else { %>
     <% for (const aviso of r.avisos) { %>
-      <%# HU-05.5 · Un censo anterior con pacientes sin revisar, con el enlace a ese día. %>
       <p class="aviso"><a href="<%= aviso.href %>"><%= aviso.texto %></a></p>
     <% } %>
 
@@ -49,7 +43,6 @@
                   <p class="candidato__nombre"><%= c.nombre %></p>
                   <p class="candidato__detalle"><%= c.cedula %> · <span class="candidato__dia"><%= c.dia %></span></p>
                   <% if (c.avisoRojo) { %>
-                    <%# HU-07.1 · Ya se marcó en rojo en un censo anterior: se recuerda antes de decidir. %>
                     <p class="candidato__aviso"><%= c.avisoRojo %></p>
                   <% } %>
                   <div class="candidato__acciones">
@@ -64,7 +57,6 @@
       </section>
 
       <% if (r.revisados.total > 0) { %>
-        <%# HU-05.3 · Los ya decididos, abajo y plegados. %>
         <details class="revisados" id="revisados">
           <summary>Ya revisados (<%= r.revisados.total %>)</summary>
           <% for (const grupo of r.revisados.grupos) { %>
@@ -78,11 +70,9 @@
                     <p class="candidato__detalle"><%= c.cedula %> · <span class="candidato__dia"><%= c.dia %></span></p>
                     <p class="candidato__decision"><%= c.icono %> <%= c.etiqueta %><% if (c.quien) { %> · <%= c.quien %><% } %></p>
                     <% if (c.enCurso) { %>
-                      <%# HU-06.6 · Otra persona está haciendo su entrevista ahora (RN-13). %>
                       <p class="candidato__en-curso"><%= c.enCurso %></p>
                     <% } %>
                     <% if (c.pedido) { %>
-                      <%# HU-06.7 · El pedido de rojo que espera respuesta: el mío se puede retirar. %>
                       <div class="candidato__pedido"<% if (c.pedido.mio) { %> data-pedido="<%= c.pedido.estadoHref %>"<% } %>>
                         <p><%= c.pedido.texto %></p>
                         <% if (c.pedido.mio) { %>
@@ -98,13 +88,11 @@
                       <p class="candidato__otro"><a href="<%= c.otroCenso.href %>"><%= c.otroCenso.texto %></a></p>
                     <% } %>
                     <% if (c.puedeCambiar) { %>
-                      <%# HU-06.4 · Cambiar al otro color (RN-07). Con la entrevista hecha, no se puede. %>
                       <details class="cambiar">
                         <summary>Cambiar decisión</summary>
                         <% if (c.entrevistaHecha) { %>
                           <p class="aviso"><%= r.textos.entrevistaHecha %></p>
                         <% } else if (c.salioBloqueado) { %>
-                          <%# HU-10.2 · Salió hace más de 3 días: queda así (Martín, 2026-11-17). %>
                           <p class="aviso"><%= r.textos.salioBloqueado %></p>
                         <% } else { %>
                           <%- include('decidir', { c, decision: c.cambiarA, texto: c.cambiarEtiqueta, clase: claseDe(c.cambiarA), desde: c.desde, desdeEn: c.desdeEn, dia: r.censo.fecha }) %>

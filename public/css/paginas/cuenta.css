@@ -1,0 +1,39 @@
+.mi-cuenta {
+  display: grid;
+  gap: 1rem;
+  max-width: 32rem;
+}
+
+.mi-cuenta h1 {
+  margin: 0;
+}
+
+.mi-cuenta__datos {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.mi-cuenta__datos dt {
+  color: var(--texto-suave);
+}
+
+/* Un correo largo no estira la página en el celular. */
+.mi-cuenta__datos dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mi-cuenta__formulario {
+  margin-top: 0;
+}
+
+.mi-cuenta__subtitulo {
+  margin: 0;
+  font-size: 1.25rem;
+}

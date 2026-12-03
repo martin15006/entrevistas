@@ -1,9 +1,3 @@
-<%#
-  HU-05 y HU-06 · La revisión de un censo. Recibe: revision (lo que arma lib/revision.js),
-  aviso (un mensaje cuando no hay JavaScript), pregunta (HU-06.6 sin JavaScript) y mensajes (los
-  textos que usa el JavaScript).
-  CL-05: los datos siempre escapados y los textos para el JavaScript en atributos data-*.
--%>
 <% const r = locals.revision; -%>
 <%- include('partes/arriba', { titulo: 'Revisión', pagina: 'revision', estilos: ['revision'] }) %>
     <section id="revision" class="revision" aria-labelledby="titulo-revision"
@@ -14,7 +8,6 @@
       <h1 id="titulo-revision"><%= r.censo ? `Revisión del censo del ${r.censo.fechaTexto}` : 'Revisión' %></h1>
 
       <% if (r.dias.length > 0) { %>
-        <%# HU-05.1 · Elegir otro día. Es un formulario normal: funciona sin JavaScript. %>
         <form class="selector-dia" method="get" action="/revision">
           <label class="campo__nombre" for="dia">Día del censo</label>
           <div class="selector-dia__fila">
@@ -31,7 +24,6 @@
       <%- include('partes/revision-lista', { r }) %>
     </section>
 
-    <%# Avisos que deja el JavaScript al decidir: abajo de la pantalla, para verlos sin subir. %>
     <p id="estado-revision" class="aviso aviso--exito aviso--flotante" role="status" hidden></p>
     <p id="aviso-revision" class="aviso aviso--error aviso--flotante" role="alert" hidden></p>
     <%- include('partes/dialogo') %>

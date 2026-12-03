@@ -1,25 +1,11 @@
 'use strict';
 
-// HU-09 · El formulario de la entrevista, en el navegador.
-// - RN-13: al abrir, la entrevista queda "En curso" a mi nombre; al salir del formulario, se suelta
-//   SOLO esa apertura (la base da su hora: así recargar u otra pestaña no sueltan una que se llena).
-// - HU-09.9: si justo al abrir otra persona la tenía, la base no se la quita (salvo "Abrir igual"):
-//   la página se vuelve a pedir y el servidor muestra el aviso.
-// - CB-13: Edad y Teléfono se quedan solo con los números, también al pegar.
-// - CB-12: el contador del relato. CB-14: "No sabe" borra la placa y la bloquea.
-// - HU-09.8: con cambios sin guardar, salir por "Volver" o por el menú pregunta dentro de la página (RNF-11).
-// - Guardar con fetch (CB-01, CB-02, CB-17, CB-24): si algo falla, todo lo escrito sigue aquí.
-// - HU-11 · Al corregir (data-modo="corregir") se usa lo mismo, sin "En curso" ni pedido de rojo.
-// Sin JavaScript, el formulario igual funciona (el servidor recarga la página).
-// Todo el texto se pone con textContent, nunca como HTML (CL-05).
-
 (() => {
   const formulario = document.getElementById('entrevista');
   if (!formulario) return;
 
   const id = formulario.dataset.id;
   const igual = formulario.dataset.igual === '1';
-  // HU-11 · Al corregir una hecha no hay "En curso" ni pedido de rojo: solo guardar (y avisar si se sale).
   const corrigiendo = formulario.dataset.modo === 'corregir';
   const textoConexion = formulario.dataset.mensajeConexion || '';
   let csrf = document.body.dataset.csrf || '';
@@ -33,20 +19,19 @@
   const dialogo = document.getElementById('salir-sin-guardar');
   const salir = document.getElementById('salir');
 
-  let sucio = false; // hay cambios sin guardar (HU-09.8)
+  let sucio = false;
   let guardada = false;
-  let ocupado = false; // CB-24
-  let tokenViejo = false; // CB-02: después de volver a entrar hay que pedir el token nuevo
-  let desde = null; // RN-13: la hora de MI apertura, para soltar solo esa
-  let destino = null; // HU-09.8: adónde iba la persona cuando se le preguntó
-  let formularioPendiente = null; // o qué formulario quería enviar (por ejemplo, "Cerrar sesión")
+  let ocupado = false;
+  let tokenViejo = false;
+  // La hora de mi apertura, para soltar solo esa.
+  let desde = null;
+  let destino = null;
+  let formularioPendiente = null;
 
   const ruta = (accion) => `/entrevistas/${encodeURIComponent(id)}/${accion}`;
   const cabeceras = (extra = {}) => ({ 'X-CSRF-Token': csrf, ...extra });
-  // De public/js/dialogo.js (se carga antes): sin él, a ningún lado que no sea Entrevistas.
   const mismoSitio = (direccion) => window.mismoSitio?.(direccion) === true;
 
-  // --- RN-13 · "En curso" (solo al llenarla) ---
   if (!corrigiendo) (async () => {
     try {
       const respuesta = await fetch(ruta('abrir'), {
@@ -59,39 +44,36 @@
         const datos = await respuesta.json().catch(() => ({}));
         desde = typeof datos.desde === 'string' ? datos.desde : null;
       } else if ((respuesta.status === 409 || respuesta.status === 404) && !sucio) {
-        // HU-09.9 · Otra persona la abrió un momento antes, o ya no está pendiente: el servidor
-        // muestra el aviso que corresponde (todavía no se escribió nada).
         window.location.replace(window.location.pathname);
       }
     } catch {
-      // Sin conexión al abrir: no pasa nada; a los 15 minutos se habría soltado igual (CB-27).
+      // Sin conexión al abrir: a los 15 minutos se suelta igual.
     }
   })();
 
   function soltar() {
-    if (guardada || !desde) return; // al guardar, la base ya la soltó
+    if (guardada || !desde) return;
     navigator.sendBeacon?.(ruta('soltar'), new URLSearchParams({ _csrf: csrf, desde }));
   }
   window.addEventListener('pagehide', soltar);
 
-  // --- Los campos ---
   for (const nombre of ['edad', 'telefono']) {
     const campo = document.getElementById(nombre);
     campo?.addEventListener('input', () => {
-      const limpio = campo.value.replace(/\D/g, ''); // CB-13
+      const limpio = campo.value.replace(/\D/g, '');
       if (limpio !== campo.value) campo.value = limpio;
     });
   }
 
   function contar() {
-    if (relato && contador) contador.textContent = `${relato.value.length}/${relato.maxLength}`; // CB-12
+    if (relato && contador) contador.textContent = `${relato.value.length}/${relato.maxLength}`;
   }
   relato?.addEventListener('input', contar);
   contar();
 
   function bloquearPlaca() {
     if (!placa || !noSabe) return;
-    if (noSabe.checked) placa.value = ''; // CB-14
+    if (noSabe.checked) placa.value = '';
     placa.disabled = noSabe.checked;
   }
   noSabe?.addEventListener('change', bloquearPlaca);
@@ -100,7 +82,6 @@
   formulario.addEventListener('input', () => { sucio = true; });
   formulario.addEventListener('change', () => { sucio = true; });
 
-  // --- HU-09.8 · Salir con cambios sin guardar: "Volver", el menú, el logo o "Cerrar sesión" ---
   function preguntar() {
     if (!dialogo?.showModal) return false;
     dialogo.showModal();
@@ -110,7 +91,8 @@
   document.addEventListener('click', (evento) => {
     const enlace = evento.target instanceof Element ? evento.target.closest('a[href]') : null;
     if (!enlace || !sucio || enlace === salir || enlace.target === '_blank' || dialogo?.contains(enlace)) return;
-    if (enlace.hasAttribute('data-confirmar')) return; // "Salió" ya pregunta lo suyo (public/js/dialogo.js)
+    // "Salió" ya pregunta lo suyo.
+    if (enlace.hasAttribute('data-confirmar')) return;
     if (evento.defaultPrevented || evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
     destino = enlace.getAttribute('href');
     formularioPendiente = null;
@@ -135,36 +117,33 @@
     sucio = false;
     if (formularioPendiente) {
       evento.preventDefault();
-      formularioPendiente.submit(); // .submit() no vuelve a pasar por la pregunta
+      // .submit() no vuelve a pasar por la pregunta.
+      formularioPendiente.submit();
       return;
     }
     if (mismoSitio(destino)) salir.setAttribute('href', destino);
   });
 
-  // Enmienda 6 · RNF-11 (su única excepción) · Con cambios sin guardar, el gesto "atrás" del celular o
-  // cerrar la pestaña muestran la pregunta propia del navegador (su texto lo pone el navegador).
+  // Única excepción a preguntar dentro de la página: el gesto "atrás" o cerrar la pestaña usan la pregunta del navegador.
   window.addEventListener('beforeunload', (evento) => {
     if (!sucio || guardada) return;
     evento.preventDefault();
-    evento.returnValue = ''; // los navegadores viejos lo necesitan
+    // Los navegadores viejos lo necesitan.
+    evento.returnValue = '';
   });
-  // Al marcar "Salió" (public/js/dialogo.js), lo escrito ya no se guarda: no se vuelve a preguntar.
   document.addEventListener('entrevistas:saliendo', () => { sucio = false; });
 
-  // --- HU-06.7 · El pedido de rojo de otra persona: cada 10 segundos se pregunta si hay uno ---
-  // La pregunta sale en el diálogo de la página. Si el navegador no tiene diálogo, o la persona lo
-  // cierra con Esc o "atrás" (eso no es responder), queda escrita arriba del formulario (#pedido-rojo)
-  // con los mismos dos botones, hasta que responda o pasen los 3 minutos (PYA tanda 10).
+  // Cada 10 segundos se pregunta si hay un pedido de rojo. Si se cierra el diálogo con Esc, la pregunta queda escrita arriba.
   const CADA = 10000;
   const bloque = document.getElementById('pedido-rojo');
   const textoDelBloque = bloque?.querySelector('[data-pedido-texto]');
-  if (bloque && document.getElementById('dialogo')?.showModal) bloque.hidden = true; // primero, el diálogo
-  let pedidoActual = null; // el pedido que se está preguntando: { id, texto, responder }
-  let pregunta = null; // la pregunta abierta en el diálogo para ese pedido
+  if (bloque && document.getElementById('dialogo')?.showModal) bloque.hidden = true;
+  let pedidoActual = null;
+  let pregunta = null;
 
   function irA(direccion) {
     sucio = false;
-    guardada = true; // ya no hay nada que soltar ni que preguntar
+    guardada = true;
     window.location.assign(mismoSitio(direccion) ? direccion : '/entrevistas');
   }
 
@@ -175,12 +154,12 @@
     bloque.hidden = false;
   }
 
-  /** El pedido ya no sigue (lo retiraron, lo respondieron o cambió la entrevista): se quita la pregunta. */
   function olvidarPedido() {
     const abierta = pregunta;
     pregunta = null;
     pedidoActual = null;
-    if (abierta) window.cerrarPregunta?.(abierta); // solo ESA pregunta: si hay otra abierta, sigue
+    // Solo esa pregunta: si hay otra abierta, sigue.
+    if (abierta) window.cerrarPregunta?.(abierta);
     if (bloque) bloque.hidden = true;
   }
 
@@ -193,11 +172,11 @@
     });
     const datos = await respuesta.json().catch(() => ({}));
     if (datos.ir) {
-      irA(datos.ir); // HU-06.7 · pasó a rojo: sale del formulario con el aviso
+      irA(datos.ir);
       return;
     }
     if (!respuesta.ok) throw new Error('no se pudo responder');
-    if (bloque) bloque.hidden = true; // canceló (o ya no seguía): sigue entrevistando
+    if (bloque) bloque.hidden = true;
   }
 
   function preguntarPedido(pedido) {
@@ -205,15 +184,15 @@
     const abierta = window.preguntarEnPagina?.(pedido.texto, formulario.dataset.mensajeConfirmar || '',
       formulario.dataset.mensajeCancelar || '', { alEscapar: null });
     if (!abierta) {
-      mostrarBloque(pedido); // sin diálogo, o hay otra pregunta abierta: queda escrita arriba
+      mostrarBloque(pedido);
       return;
     }
     pregunta = abierta;
     abierta.then((confirmar) => {
-      if (pregunta !== abierta) return; // se cerró porque el pedido cambió o ya no sigue
+      if (pregunta !== abierta) return;
       pregunta = null;
       if (confirmar === null) {
-        mostrarBloque(pedido); // Esc o "atrás": no respondió; la pregunta queda escrita arriba
+        mostrarBloque(pedido);
         return;
       }
       responderPedido(pedido, confirmar).catch(() => {
@@ -223,11 +202,11 @@
     });
   }
 
-  // Los botones del bloque, con JavaScript, responden sin recargar (lo escrito sigue aquí).
   bloque?.addEventListener('submit', (evento) => {
-    if (!pedidoActual) return; // todavía no se preguntó: el formulario va solo, como sin JavaScript
+    if (!pedidoActual) return;
     evento.preventDefault();
-    evento.stopPropagation(); // no es "salir sin guardar": no pasa por esa pregunta
+    // No es "salir sin guardar": no pasa por esa pregunta.
+    evento.stopPropagation();
     const confirmar = evento.target.elements.confirmar?.value === 'si';
     responderPedido(pedidoActual, confirmar).catch(() => mostrarAviso(textoConexion));
   });
@@ -235,10 +214,10 @@
   async function mirarPedido() {
     try {
       const respuesta = await fetch(ruta('estado'), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-      if (respuesta.status === 401) return; // la sesión se cerró: al guardar se avisa (CB-02)
+      if (respuesta.status === 401) return;
       const datos = await respuesta.json().catch(() => ({}));
       if (datos.ir) {
-        irA(datos.ir); // pasó a rojo (confirmado o vencido): sale con el aviso
+        irA(datos.ir);
         return;
       }
       const pedido = datos.pedido;
@@ -247,11 +226,10 @@
         return;
       }
       if (pedidoActual?.id !== pedido.id) {
-        olvidarPedido(); // si era otro pedido, su pregunta se cierra primero
+        olvidarPedido();
         preguntarPedido(pedido);
       }
     } catch {
-      // Sin conexión un momento: se vuelve a preguntar.
     }
   }
   if (!corrigiendo) {
@@ -259,7 +237,6 @@
     setInterval(mirarPedido, CADA);
   }
 
-  // --- Los errores bajo cada campo (HU-09.5, HU-09.6) ---
   function limpiarErrores() {
     for (const error of formulario.querySelectorAll('.campo__error')) {
       error.hidden = true;
@@ -277,7 +254,6 @@
       }
       document.getElementById(nombre)?.setAttribute('aria-invalid', 'true');
     }
-    // HU-09.5 · La página baja al primero que falta.
     const campo = document.getElementById(primero) || document.getElementById(`error-${primero}`);
     const enfocable = campo?.matches?.('input, textarea') ? campo : campo?.querySelector?.('input');
     (campo?.closest('.campo, .declaracion') || campo)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -291,10 +267,6 @@
     if (texto) aviso.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  /**
-   * CB-02 · Después de volver a entrar, el token cambió: se pide el nuevo antes de guardar otra vez.
-   * Devuelve 'ok', o { sesion: texto } si tampoco hay sesión (hay que entrar primero).
-   */
   async function renovarToken() {
     const respuesta = await fetch('/token', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     const datos = await respuesta.json().catch(() => ({}));
@@ -316,10 +288,9 @@
     });
   }
 
-  // --- Guardar ---
   formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault();
-    if (ocupado) return; // CB-24
+    if (ocupado) return;
     ocupado = true;
     guardar.disabled = true;
     formulario.setAttribute('aria-busy', 'true');
@@ -335,7 +306,7 @@
       let respuesta = null;
       if (!sinSesion) {
         respuesta = await enviar();
-        // El token venció (por ejemplo, se entró de nuevo en otra pestaña): uno nuevo y otra vez, una sola.
+        // El token venció (se entró de nuevo en otra pestaña): uno nuevo y otra vez, una sola.
         if (respuesta.status === 403) {
           const renovado = await renovarToken();
           if (renovado === 'ok') respuesta = await enviar();
@@ -343,14 +314,13 @@
         }
       }
       if (sinSesion) {
-        tokenViejo = true; // CB-02: entrar en otra pestaña y volver a guardar
+        tokenViejo = true;
         mostrarAviso(sinSesion, { entrar: true });
         return;
       }
       const datos = await respuesta.json().catch(() => ({}));
 
       if (respuesta.ok && datos.ok) {
-        // HU-09.4 · "Entrevista guardada." y de vuelta a Pendientes.
         guardada = true;
         sucio = false;
         window.location.assign(mismoSitio(datos.ir) ? datos.ir : '/entrevistas');
@@ -359,13 +329,13 @@
       if (respuesta.status === 422) {
         mostrarErrores(datos.errores, datos.primero);
       } else if (respuesta.status === 401) {
-        tokenViejo = true; // CB-02
+        tokenViejo = true;
         mostrarAviso(datos.error, { entrar: true });
       } else {
-        mostrarAviso(datos.error || textoConexion); // CB-17, salió, ya no existe
+        mostrarAviso(datos.error || textoConexion);
       }
     } catch {
-      mostrarAviso(textoConexion); // CB-01: sin conexión, todo sigue escrito
+      mostrarAviso(textoConexion);
     } finally {
       if (!guardada) {
         ocupado = false;

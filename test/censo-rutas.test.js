@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-04 · Subir el censo, de punta a punta con el servidor de prueba (Supabase y base falsos).
-// Todos los censos son inventados (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ExcelJS = require('exceljs');
@@ -35,7 +32,6 @@ function preparar() {
   return { app, base };
 }
 
-/** Entra como Ana y abre "Subir censo" (así el navegador tiene el token de esa página). */
 async function entrarYAbrirCenso(base) {
   const nav = crearNavegador(base);
   await nav.get('/login');
@@ -99,7 +95,6 @@ test('HU-04.2 · al confirmar se guardan solo los candidatos y se va a la revisi
     const revision = await nav.get(datos.redirigir);
     assert.equal(revision.estado, 200);
     assert.ok(revision.texto.includes('Revisión del censo del 06/11/2026'));
-    // HU-04.2 → HU-05: los candidatos guardados están todos "Por revisar".
     assert.ok(revision.texto.includes('<h2 id="titulo-por-revisar">Por revisar</h2>'));
     assert.equal((revision.texto.match(/<li class="candidato" /g) ?? []).length, candidatos.length);
   });
@@ -174,7 +169,6 @@ test('HU-04.5 · sin "Generado el", el resumen pide la fecha y se guarda con la 
     assert.equal(elegida.fecha, '2026-11-05');
     assert.match(elegida.linea, /^Censo del 05\/11\/2026 · /);
 
-    // Sin fecha no se guarda; con la elegida, sí.
     const sinGuardar = await nav.subir('/censo/guardar', sinFecha);
     assert.equal(sinGuardar.estado, 400);
     assert.equal(json(sinGuardar).error, FECHA_NO_VALIDA);
@@ -258,7 +252,6 @@ test('HU-04.7 · CB-03 · al subir otra vez el censo del mismo día: aviso, y so
     assert.deepEqual(json(await nav.subir('/censo/leer', primero)).avisos, [], 'la primera vez no hay aviso');
     await nav.subir('/censo/guardar', primero);
 
-    // Alguien ya decidió sobre uno de los candidatos.
     const yaDecidido = [...base.censos.get('2026-11-06').candidatos.values()][0];
     yaDecidido.decision = 'entrevistar';
 
@@ -298,7 +291,7 @@ test('RNF-03 · CB-02 · sin sesión, leer o guardar responde 401 (la pantalla l
   const archivo = await censoDe47();
   await conServidor(app, async (servidor) => {
     const nav = crearNavegador(servidor);
-    await nav.get('/login'); // solo para tener un token válido
+    await nav.get('/login');
     for (const ruta of ['/censo/leer', '/censo/guardar']) {
       const respuesta = await nav.subir(ruta, archivo);
       assert.equal(respuesta.estado, 401, ruta);
@@ -313,7 +306,8 @@ test('RNF-01 · del archivo de 300 filas al resumen en menos de 3 segundos', asy
   const archivo = await escribirCenso(inventarFilas({ cantidad: 300 }));
   await conServidor(app, async (servidor) => {
     const { nav } = await entrarYAbrirCenso(servidor);
-    await nav.subir('/censo/leer', await censoDe47()); // el servidor real lo precalienta al arrancar
+    // El servidor real lo precalienta al arrancar.
+    await nav.subir('/censo/leer', await censoDe47());
     const inicio = performance.now();
     const respuesta = await nav.subir('/censo/leer', archivo);
     const milisegundos = performance.now() - inicio;

@@ -1,30 +1,8 @@
--- =====================================================================
--- Entrevistas · 13 · Corregir una entrevista guardada (HU-11, enmienda 9, tanda 11)
--- Historial: decimotercer paso, se aplica DESPUÉS de 12-proteger-el-pedido-de-rojo.sql.
--- Para una base NUEVA no se usa este archivo: se pega database/global.sql (CL-11).
---
--- 1. El historial gana la acción "corregir" (RN-14): con los NOMBRES de los campos que cambiaron,
---    nunca sus datos (CL-02).
--- 2. se_puede_corregir: hasta 3 días después de hecha la entrevista (enmienda 9). Corregirla no
---    reinicia el plazo: se cuenta desde entrevistado_en, que no cambia.
--- 3. corregir_entrevista: la única puerta para corregir (las cuentas no tienen UPDATE en
---    entrevistas desde el 10). El guardia ya pone "corregida por" y cuándo (RN-08).
--- 4. Lo que leen las pantallas: ver_entrevista (quién la hizo y la corrigió, la versión y si se
---    puede corregir) y entrevistas_del_dia (si cada Entrevistado se puede corregir).
--- =====================================================================
+-- 13 · Corregir una entrevista (hasta 3 días después).
 
-
--- ---------------------------------------------------------------------
--- 1. La acción "corregir" en el historial. La regla de la columna se reemplaza por una con nombre.
--- ---------------------------------------------------------------------
 alter table public.historial drop constraint historial_accion_check;
 alter table public.historial add constraint historial_accion_check check (accion in ('verde', 'rojo', 'salio', 'deshacer_salio', 'pedir_rojo', 'confirmar_rojo', 'cancelar_rojo', 'retirar_rojo', 'rojo_vencido', 'pedido_sin_efecto', 'corregir'));
 
--- RN-14 · Cada Salió, Deshacer y corrección quedan en el historial. Deshacer guarda quién había
--- marcado Salió; corregir, qué campos cambiaron (solo sus nombres).
--- Quién y cuándo salen de la sesión y del reloj de la base, no de la fila: así la llave del servidor
--- (que no tiene sesión) no puede anotar una acción a nombre de otra persona ni con otra hora, y si
--- cambia los datos de una hecha igual queda la fila, sin persona (PYA tanda 11).
 create or replace function public.anotar_estado()
 returns trigger
 language plpgsql
@@ -68,10 +46,6 @@ begin
 end;
 $$;
 
-
--- ---------------------------------------------------------------------
--- 2. Enmienda 9 · Una entrevista se puede corregir hasta 3 días después de hecha.
--- ---------------------------------------------------------------------
 create or replace function public.se_puede_corregir(p_entrevistado_en timestamptz)
 returns boolean
 language sql
@@ -83,12 +57,6 @@ $$;
 revoke execute on function public.se_puede_corregir(timestamptz) from public, anon;
 grant execute on function public.se_puede_corregir(timestamptz) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 3. HU-11.1 · Corregir: una Entrevistado, dentro del plazo, si nadie la corrigió mientras tanto.
---    p_version: la que tenía la pantalla al abrirse. Devuelve también el día en que se hizo (para
---    volver a "Entrevistados" de ese día).
--- ---------------------------------------------------------------------
 create or replace function public.corregir_entrevista(p_id bigint, p_datos jsonb, p_version integer)
 returns jsonb
 language plpgsql
@@ -112,7 +80,6 @@ declare
   v_placa text;
   v_no_sabe boolean;
 begin
-  -- Corre con permisos de dueño: esta revisión es la que deja afuera a quien no debe entrar.
   if not (select public.es_cuenta_activa()) then
     raise exception 'La cuenta no está activa' using errcode = '42501';
   end if;
@@ -120,7 +87,6 @@ begin
     raise exception 'Datos de la entrevista no válidos' using errcode = '22023';
   end if;
 
-  -- Los datos como quedarían guardados (igual que guardar_entrevista).
   v_edad := (p_datos ->> 'edad')::smallint;
   v_fecha := (p_datos ->> 'fecha_accidente')::date;
   v_hora := nullif(p_datos ->> 'hora_accidente', '')::time;
@@ -132,7 +98,6 @@ begin
   v_placa := nullif(p_datos ->> 'placa', '');
   v_no_sabe := coalesce((p_datos ->> 'placa_no_sabe')::boolean, false);
 
-  -- Se aparta la entrevista: dos correcciones a la vez se hacen en fila (CB-17).
   select estado, version, entrevistado_en, coalesce(corregido_por, entrevistado_por),
          (edad, fecha_accidente, hora_accidente, lugar, direccion, telefono, tipo_declaracion, relato, placa, placa_no_sabe)
            is not distinct from (v_edad, v_fecha, v_hora, v_lugar, v_direccion, v_telefono, v_tipo, v_relato, v_placa, v_no_sabe)
@@ -145,15 +110,12 @@ begin
   if v_estado <> 'entrevistado' then
     return jsonb_build_object('resultado', 'no_entrevistado');
   end if;
-  -- CB-24 · El mismo guardado otra vez, o sin cambios: no hay nada que corregir.
   if v_igual then
     return jsonb_build_object('resultado', 'ok', 'dia', (v_entrevistado_en at time zone 'America/Bogota')::date);
   end if;
-  -- Enmienda 9 · Pasados 3 días desde que se hizo, ya no se corrige.
   if not public.se_puede_corregir(v_entrevistado_en) then
     return jsonb_build_object('resultado', 'vencido');
   end if;
-  -- CB-17 · Otra persona la corrigió mientras tanto: gana la primera y no se pisa nada.
   if v_version is distinct from p_version then
     return jsonb_build_object('resultado', 'ya_corregida',
       'por', (select nombre from public.perfiles where id = v_ultimo_por));
@@ -162,7 +124,6 @@ begin
     raise exception 'La fecha del accidente es posterior a hoy' using errcode = '22023';
   end if;
 
-  -- El guardia pone "corregida por" y cuándo (RN-08); otro guardia lo anota en el historial.
   update public.entrevistas set
     edad = v_edad,
     fecha_accidente = v_fecha,
@@ -182,12 +143,6 @@ $$;
 revoke execute on function public.corregir_entrevista(bigint, jsonb, integer) from public, anon;
 grant execute on function public.corregir_entrevista(bigint, jsonb, integer) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 4. Lo que leen las pantallas.
--- ---------------------------------------------------------------------
-
--- 4.1 Las entrevistas por estado (HU-08): igual que en 11, y cada Entrevistado dice si se puede corregir.
 create or replace function public.entrevistas_del_dia(p_fecha date default null)
 returns jsonb
 language plpgsql
@@ -206,7 +161,6 @@ begin
     raise exception 'La cuenta no está activa' using errcode = '42501';
   end if;
 
-  -- El día elegido va de las 00:00 a las 24:00 de Colombia (RNF-15).
   v_dia := coalesce(p_fecha, v_hoy);
   v_desde := v_dia::timestamp at time zone 'America/Bogota';
   v_hasta := (v_dia + 1)::timestamp at time zone 'America/Bogota';
@@ -215,13 +169,11 @@ begin
     'hoy', v_hoy,
     'dia', v_dia,
 
-    -- Los días con censo, del más nuevo al más viejo: para "Desde el" (HU-08.2) y el aviso de HU-08.4.
     'dias_censo', coalesce((
       select jsonb_agg(d.fecha order by d.fecha desc)
       from (select fecha from public.censos order by fecha desc limit 60) d
     ), '[]'::jsonb),
 
-    -- HU-08.3 · Los días del selector: hoy y los días en que se hizo o se marcó algo.
     'dias', coalesce((
       select jsonb_agg(d.dia order by d.dia desc)
       from (
@@ -239,14 +191,11 @@ begin
       ) d
     ), '[]'::jsonb),
 
-    -- HU-08.2 · Todas las pendientes. La cama y el servicio son los del último censo si ya se
-    -- conocen (HU-12) y, si no, los del censo donde se decidió. Van primero las más viejas.
     'pendientes', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', i.id,
         'piso', coalesce(i.piso_actual, c.piso), 'cama', coalesce(i.cama_actual, c.cama),
         'cedula', e.cedula, 'nombre', e.nombre, 'censo_fecha', z.fecha,
-        -- RN-13 · Quién la está haciendo: solo si es OTRA persona y no pasaron 15 minutos.
         'en_curso_por', case when i.en_curso_por is distinct from v_yo and public.en_curso_vigente(i.en_curso_desde)
                              then pc.nombre end
       ) order by z.fecha, c.orden)
@@ -258,8 +207,6 @@ begin
       where i.estado = 'pendiente'
     ), '[]'::jsonb),
 
-    -- HU-08.3 · Las que se hicieron ese día, cada una con su censo (RN-05), y si todavía se pueden
-    -- corregir (HU-11.1, enmienda 9).
     'entrevistados', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', i.id, 'piso', coalesce(i.piso_actual, c.piso), 'cama', coalesce(i.cama_actual, c.cama),
@@ -274,7 +221,6 @@ begin
       where i.estado = 'entrevistado' and i.entrevistado_en >= v_desde and i.entrevistado_en < v_hasta
     ), '[]'::jsonb),
 
-    -- HU-08.3 · Las que se marcaron "Salió" ese día, cada una con su censo, y si se puede deshacer (HU-10.2).
     'salieron', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', i.id, 'piso', coalesce(i.piso_actual, c.piso), 'cama', coalesce(i.cama_actual, c.cama),
@@ -294,8 +240,6 @@ $$;
 revoke execute on function public.entrevistas_del_dia(date) from public, anon;
 grant execute on function public.entrevistas_del_dia(date) to authenticated;
 
--- 4.2 El formulario (HU-09.1, 09.9, HU-11): igual que en 11, más quién la hizo y quién la corrigió
---     (HU-11.2), la versión (para CB-17 al corregir) y si todavía se puede corregir (enmienda 9).
 create or replace function public.ver_entrevista(p_id bigint)
 returns jsonb
 language plpgsql

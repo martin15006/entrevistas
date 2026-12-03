@@ -1,8 +1,5 @@
 'use strict';
 
-// Seguridad común a todas las páginas (OB-06): cabeceras, token anti-falsificación,
-// cookies propias, páginas sin caché y respuestas de error sin pistas.
-
 const { parseCookieHeader, serializeCookieHeader } = require('@supabase/ssr');
 const { crearToken, leerToken, tokenValido } = require('../lib/csrf');
 const { MENSAJES } = require('../lib/mensajes');
@@ -11,9 +8,8 @@ const COOKIE_CSRF = 'entrevistas_csrf';
 const METODOS_QUE_CAMBIAN = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
- * Cabeceras que le dicen al navegador qué puede hacer la página. La más importante es la
- * CSP: solo se ejecuta JavaScript y CSS de nuestros propios archivos, nunca código metido
- * dentro de la página. Por eso las vistas no llevan <script> ni style="" en línea (CL-05).
+ * Cabeceras de seguridad. La CSP solo deja ejecutar JavaScript y CSS de nuestros archivos:
+ * por eso las vistas no llevan <script> ni style="" en línea.
  */
 function cabecerasSeguras({ produccion }) {
   const csp = [
@@ -37,7 +33,6 @@ function cabecerasSeguras({ produccion }) {
     'Cross-Origin-Resource-Policy': 'same-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   };
-  // Con HTTPS, el navegador recuerda que este sitio solo se abre cifrado.
   if (produccion) cabeceras['Strict-Transport-Security'] = 'max-age=31536000';
   return cabeceras;
 }
@@ -50,18 +45,13 @@ function ponerCabeceras(opciones) {
   };
 }
 
-/** Las páginas con datos de pacientes no se guardan en el navegador (HU-01.5). */
+/** Las páginas con datos de pacientes no se guardan en el navegador. */
 function sinCache(req, res, next) {
   res.set('Cache-Control', 'no-store');
   next();
 }
 
-// --- Cookies propias ---
-
-/**
- * Con HTTPS, el prefijo __Host- obliga al navegador a aceptar la cookie solo si es Secure,
- * de este mismo sitio y para todo el sitio: otro subdominio no puede plantar una falsa.
- */
+/** Con HTTPS, el prefijo __Host- impide que otro subdominio plante una cookie falsa. */
 function nombreSeguro(nombre, produccion) {
   return produccion ? `__Host-${nombre}` : nombre;
 }
@@ -82,17 +72,13 @@ function borrarCookie(res, nombre, { produccion }) {
   res.appendHeader('Set-Cookie', serializeCookieHeader(nombre, '', { ...opcionesPropias(produccion), maxAge: 0 }));
 }
 
-// --- Respuestas de error ---
-
-/** Las pantallas que guardan con fetch (verde/rojo, la entrevista) piden JSON. */
 function quiereJson(req) {
   return (req.get('accept') ?? '').includes('application/json');
 }
 
-/** Responde un error con un mensaje para la persona, como página o como JSON. */
 function responderError(req, res, estado, mensaje) {
   res.status(estado);
-  res.set('Cache-Control', 'no-store'); // la página de aviso también lleva el token (PYA tanda 2)
+  res.set('Cache-Control', 'no-store');
   if (quiereJson(req)) return res.json({ error: mensaje });
   return res.render('error', {
     titulo: 'Aviso',
@@ -102,9 +88,6 @@ function responderError(req, res, estado, mensaje) {
   });
 }
 
-// --- Token anti-falsificación (RNF-06) ---
-
-/** Crea un token nuevo, lo guarda en su cookie firmada y lo deja listo para la página. */
 function ponerToken(res, { claveFirma, produccion }) {
   const nuevo = crearToken(claveFirma);
   ponerCookie(res, nombreSeguro(COOKIE_CSRF, produccion), nuevo.cookie, { produccion });
@@ -112,19 +95,11 @@ function ponerToken(res, { claveFirma, produccion }) {
   return nuevo.valor;
 }
 
-/**
- * Cambia el token al entrar y al salir (PYA tanda 2): un token que alguien haya dejado
- * plantado antes del login deja de servir.
- */
+/** Cambia el token al entrar y al salir: uno plantado antes del login deja de servir. */
 function renovarToken(res, opciones) {
   return ponerToken(res, opciones);
 }
 
-/**
- * Cada visita recibe una cookie firmada y la página recibe el mismo valor (res.locals.csrf).
- * Lo que cambia datos debe traer ese valor en el campo _csrf del formulario o en la
- * cabecera X-CSRF-Token (para fetch).
- */
 function protegerFormularios({ claveFirma, produccion }) {
   const nombreCookie = nombreSeguro(COOKIE_CSRF, produccion);
   return (req, res, next) => {

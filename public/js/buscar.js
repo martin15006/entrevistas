@@ -1,14 +1,7 @@
 'use strict';
 
-// HU-13 · Buscar mientras se escribe (enmienda 10), en views/buscar.ejs.
-// - Desde la 3.ª letra, pide los resultados con POST (lo escrito va en el cuerpo, nunca en la
-//   dirección: HU-13.5) después de una espera corta, y deja en la dirección solo el sobre cerrado
-//   que devuelve el servidor (history.replaceState), para que "atrás" y "Volver" la muestren otra vez.
-// - Con 1 o 2 letras, "Escribe al menos 3 letras o números." sin preguntar al servidor (HU-13.4).
-// - Si llegan respuestas fuera de orden, solo cuenta la de la última búsqueda.
-// - Cada resultado se arma con la plantilla y textContent (CL-05).
-// Si al navegador le falta algo de esto, el script no hace nada y queda el formulario normal
-// (botón "Buscar"). Escrito sin "?.", "??", flechas ni async: así también corre en celulares viejos.
+// Escrito sin "?.", "??", flechas ni async: así también corre en celulares viejos.
+// Si al navegador le falta algo, el script no hace nada y queda el formulario normal.
 
 (function () {
   var formulario = document.getElementById('buscar-formulario');
@@ -21,13 +14,15 @@
   if (!formulario || !campo || !lista || !plantilla || !mensaje || !mas || !anuncio) return;
   if (!('content' in plantilla) || !window.fetch || !window.history || !window.history.replaceState) return;
 
-  var MINIMO = 3; // HU-13.4
-  var ESPERA = 250; // milisegundos sin escribir antes de buscar
-  var SOBRE = /^[A-Za-z0-9_-]{1,800}$/; // como FORMA en lib/sobre.js
+  var MINIMO = 3;
+  // Milisegundos sin escribir antes de buscar.
+  var ESPERA = 250;
+  // Como FORMA en lib/sobre.js.
+  var SOBRE = /^[A-Za-z0-9_-]{1,800}$/;
   var csrf = document.body.dataset.csrf || '';
   var temporizador = null;
-  var ultima = 0; // número de la última búsqueda pedida
-  var buscado = limpio(campo.value); // lo que ya está en pantalla
+  var ultima = 0;
+  var buscado = limpio(campo.value);
 
   function limpio(texto) {
     return String(texto || '').replace(/\s+/g, ' ').trim();
@@ -42,12 +37,12 @@
     elemento.hidden = !texto;
   }
 
-  /** Pone en pantalla lo que respondió el servidor (o un aviso sin resultados). */
   function pintar(datos) {
     while (lista.firstChild) lista.removeChild(lista.firstChild);
     (datos.resultados || []).forEach(function (r) {
       var ver = String(r.ver || '');
-      if (ver.indexOf('/entrevistas/') !== 0) return; // solo enlaces de esta app
+      // Solo enlaces de esta app.
+      if (ver.indexOf('/entrevistas/') !== 0) return;
       var copia = plantilla.content.cloneNode(true);
       copia.querySelector('.buscar__titulo').textContent = r.titulo || '';
       copia.querySelector('.buscar__linea').textContent = r.linea || '';
@@ -61,16 +56,13 @@
     window.history.replaceState(null, '', b ? '/buscar?b=' + b : '/buscar');
   }
 
-  /**
-   * La búsqueda falló: no quedan en pantalla los resultados de lo escrito ANTES (se podría tocar "Ver" en
-   * otro paciente), la dirección vuelve a /buscar y escribir de nuevo lo mismo vuelve a intentar (PYA tanda 13).
-   */
+  /** Si falla, se borran los resultados anteriores (se podría tocar "Ver" en otro paciente) y se puede reintentar. */
   function sinConexion() {
     pintar({ resultados: [], mensaje: formulario.dataset.conexion, anuncio: formulario.dataset.conexion, b: null });
     buscado = null;
   }
 
-  /** CB-02 · Si se volvió a entrar en otra pestaña, el token cambió: se pide el nuevo una vez. */
+  /** Si se volvió a entrar en otra pestaña, el token cambió: se pide el nuevo una vez. */
   function renovarToken() {
     return fetch('/token', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
       .then(function (respuesta) {
@@ -105,7 +97,7 @@
       })
       .then(function (respuesta) {
         if (respuesta.status === 401) {
-          window.location.assign('/login'); // la sesión se cerró: a entrar de nuevo (no hay nada sin guardar)
+          window.location.assign('/login');
           return null;
         }
         if (!respuesta.ok) throw new Error('respuesta ' + respuesta.status);
@@ -119,13 +111,13 @@
       });
   }
 
-  /** Decide qué hacer con lo escrito: nada, el aviso de 3 letras o buscar. */
   function revisar(inmediato) {
     clearTimeout(temporizador);
     var texto = limpio(campo.value);
     if (texto === buscado && !inmediato) return;
     if (largo(texto) < MINIMO) {
-      ultima += 1; // lo que estaba en camino ya no sirve
+      // Lo que estaba en camino ya no sirve.
+      ultima += 1;
       buscado = texto;
       var aviso = texto ? formulario.dataset.corto : '';
       pintar({ resultados: [], mensaje: aviso, anuncio: aviso, b: null });
@@ -143,7 +135,6 @@
   }
 
   campo.addEventListener('input', function () { revisar(false); });
-  // Enter o el botón "Buscar": busca ya, sin recargar la página.
   formulario.addEventListener('submit', function (evento) {
     evento.preventDefault();
     revisar(true);

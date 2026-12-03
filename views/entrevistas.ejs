@@ -1,9 +1,3 @@
-<%#
-  HU-08 · Las entrevistas por estado. Recibe: vista (lo que arma lib/entrevistas.js) y cuenta.
-  Las pestañas son enlaces normales (funcionan sin JavaScript). CL-05: todo escapado.
-  HU-10 · "Salió" y "Deshacer" son enlaces: sin JavaScript llevan a una página que pregunta; con
-  JavaScript (public/js/dialogo.js) preguntan aquí mismo (RNF-11).
--%>
 <% const v = locals.vista; -%>
 <%- include('partes/arriba', { titulo: 'Entrevistas', pagina: 'entrevistas', estilos: ['entrevistas'] }) %>
     <section class="entrevistas" aria-labelledby="titulo-entrevistas">
@@ -11,19 +5,16 @@
       <p class="entrevistas__saludo">Hola, <%= locals.cuenta && locals.cuenta.nombre %>.</p>
 
       <% if (v.exito) { %>
-        <%# HU-09.4 · HU-10 · HU-06.7 · Lo que acaba de pasar (guardada, salió, volvió, pasó a rojo). %>
         <p class="aviso aviso--exito" role="status"><%= v.exito %></p>
       <% } %>
 
       <% if (v.avisoCensoDeHoy) { %>
-        <%# HU-08.4 · Falta el censo de hoy (hora de Colombia). %>
         <div class="aviso entrevistas__censo-de-hoy">
           <p><%= v.avisoCensoDeHoy %></p>
           <a class="boton" href="/censo">Subir censo</a>
         </div>
       <% } %>
 
-      <%# HU-08.1 · Las pestañas, con "Pendientes" abierta si no se elige otra. %>
       <nav class="pestanas" aria-label="Estado de las entrevistas">
         <ul>
           <% for (const p of v.pestanas) { %>
@@ -33,7 +24,6 @@
       </nav>
 
       <% if (v.pestana !== 'pendientes' && v.dias.length > 0) { %>
-        <%# HU-08.3 (enmienda 5) · Elegir otro día de trabajo. Es un formulario normal: funciona sin JavaScript. %>
         <form class="selector-dia" method="get" action="/entrevistas">
           <input type="hidden" name="pestana" value="<%= v.pestana %>">
           <label class="campo__nombre" for="dia">Día</label>
@@ -53,14 +43,12 @@
       <% } %>
 
       <% for (const grupo of v.grupos) { %>
-        <%# RN-09 · Por servicio, en el orden del censo. %>
         <section class="grupo" aria-label="<%= grupo.titulo %>">
           <h2 class="grupo__titulo"><%= grupo.titulo %></h2>
           <ul class="lista-entrevistas">
             <% for (const e of grupo.candidatos) { %>
               <li class="lista-entrevistas__item">
                 <% if (v.pestana === 'pendientes') { %>
-                  <%# HU-08.5 · Se toca la fila entera para abrir su formulario (HU-09). %>
                   <a class="fila-entrevista" href="<%= e.href %>">
                     <span class="fila-entrevista__cama"><%= e.cama %></span>
                     <span class="fila-entrevista__nombre"><%= e.nombre %></span>
@@ -68,7 +56,6 @@
                     <% if (e.desde) { %><span class="fila-entrevista__desde"><%= e.desde %></span><% } %>
                     <% if (e.enCurso) { %><span class="fila-entrevista__en-curso"><%= e.enCurso %></span><% } %>
                   </a>
-                  <%# HU-10.1 · "Salió", con la pregunta antes. %>
                   <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.salio.href %>" data-confirmar
                      data-accion="<%= e.salio.accion %>" data-pregunta="<%= e.salio.pregunta %>" data-si="<%= e.salio.si %>"
                      data-no="<%= e.salio.no %>" data-conexion="<%= v.conexion %>">Salió</a>
@@ -80,16 +67,13 @@
                     <% if (e.quien) { %><span class="fila-entrevista__quien"><%= e.quien %></span><% } %>
                     <% if (e.bloqueado) { %><span class="fila-entrevista__bloqueado"><%= e.bloqueado %></span><% } %>
                   </div>
-                  <%# HU-14 · "Ver" para verla y copiar sus campos (aclaración de Martín, 2026-11-19). %>
                   <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.ver %>">Ver</a>
                   <% if (e.deshacer) { %>
-                    <%# HU-10.2 · "Deshacer", con la pregunta antes (hasta 3 días después de marcar Salió). %>
                     <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.deshacer.href %>" data-confirmar
                        data-accion="<%= e.deshacer.accion %>" data-pregunta="<%= e.deshacer.pregunta %>" data-si="<%= e.deshacer.si %>"
                        data-no="<%= e.deshacer.no %>" data-conexion="<%= v.conexion %>">Deshacer</a>
                   <% } %>
                   <% if (e.corregir) { %>
-                    <%# HU-11.1 · "Corregir", hasta 3 días después de hecha (enmienda 9). %>
                     <a class="boton boton--secundario fila-entrevista__accion" href="<%= e.corregir %>">Corregir</a>
                   <% } %>
                 <% } %>

@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-09 · Llenar la entrevista, de punta a punta con el servidor de prueba (Supabase y base falsos).
-// Las funciones de verdad (database/10) se prueban en vivo (test-vivo/). Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -38,7 +35,6 @@ async function preparar({ reloj = () => AHORA } = {}) {
   const app = crearApp(CONFIG, { clientes: falso.clientes, fabricaDeDatos: falsa.fabrica, reloj });
   await falsa.fabrica(null).guardarCenso('2026-11-06', [paciente(3, 'UCI'), paciente(4, 'Observacion')]);
   const candidato = (cedula) => [...falsa.base.censos.get('2026-11-06').candidatos.values()].find((c) => c.cedula === cedula);
-  /** Decide en verde y devuelve la entrevista pendiente. */
   const verde = (cedula, por = 'id-ana') => {
     const c = candidato(cedula);
     falsa.decidirComo(c.id, 'entrevistar', por);
@@ -86,7 +82,7 @@ test('HU-09.1 · HU-09.2 · HU-09.3 · arriba los datos fijos del paciente, y lo
 
     assert.match(texto, /<input id="edad" name="edad" type="text" inputmode="numeric"/);
     assert.match(texto, /<input id="telefono" name="telefono" type="tel" inputmode="numeric"/);
-    // PYA tanda 9 · El largo se mide después de dejar solo los números: pegar "300 123 4567" no se corta.
+    // El largo se mide después de dejar solo los números: pegar "300 123 4567" no se corta.
     assert.match(texto, /id="telefono"[^>]* maxlength="20"/);
     assert.match(texto, /id="edad"[^>]* maxlength="20"/);
     assert.match(texto, /<input id="fecha_accidente" name="fecha_accidente" type="date" max="2026-11-07"/, 'HU-09.6: no deja elegir un día posterior');
@@ -94,7 +90,6 @@ test('HU-09.1 · HU-09.2 · HU-09.3 · arriba los datos fijos del paciente, y lo
     assert.ok(texto.includes('<p id="contador-relato" class="declaracion__contador" aria-live="polite">0/500</p>'));
     assert.ok(texto.includes('<button id="guardar" type="submit" class="boton">Guardar entrevista</button>'));
     assert.ok(texto.includes('<a id="volver" class="boton boton--secundario" href="/entrevistas">Volver</a>'));
-    // HU-09.8 · RNF-11 · La pregunta de salir sin guardar está en la página, con sus dos botones.
     assert.ok(texto.includes('<p id="texto-salir" class="dialogo__texto">Tienes cambios sin guardar. ¿Salir sin guardar?</p>'));
     assert.ok(texto.includes('>Seguir editando</button>') && texto.includes('>Salir sin guardar</a>'));
   });
@@ -127,7 +122,8 @@ test('HU-09.9 · RN-13 · si otra persona la abrió hace menos de 15 minutos, pr
     assert.ok(!aviso.includes('/js/entrevista.js'), 'ni se marca "En curso" a mi nombre');
 
     assert.ok((await nav.get(`/entrevistas/${e.id}?igual=1`)).texto.includes('name="edad"'));
-    ahora = AHORA + 10 * 60 * 1000; // 15 minutos desde que Beto la abrió: ya no se avisa (CB-27)
+    // 15 minutos desde que Beto la abrió: ya no se avisa.
+    ahora = AHORA + 10 * 60 * 1000;
     assert.ok((await nav.get(`/entrevistas/${e.id}`)).texto.includes('name="edad"'));
   });
 });
@@ -146,7 +142,6 @@ test('RN-13 · abrir la marca "En curso" a mi nombre y da su hora; soltar suelta
     assert.equal(desde, new Date(AHORA).toISOString());
     assert.equal(e.enCursoPor, 'id-ana');
 
-    // Recargar: otra apertura (otra hora). La pantalla vieja, al irse, no suelta la nueva.
     ahora = AHORA + 1000;
     const otraVez = json(await nav.post(`/entrevistas/${e.id}/abrir`, {}, JSON_ACCEPT)).desde;
     assert.equal((await nav.post(`/entrevistas/${e.id}/soltar`, { desde }, JSON_ACCEPT)).estado, 204);
@@ -170,8 +165,10 @@ test('HU-09.9 · RN-13 · si otra persona la abrió un momento antes, abrir no s
   const e = verde('993003');
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
-    await nav.get(`/entrevistas/${e.id}`); // la página se pintó sin aviso…
-    Object.assign(e, { enCursoPor: 'id-beto', enCursoDesde: new Date(AHORA).toISOString() }); // …y Beto la abrió justo antes
+    // La página se pintó sin aviso…
+    await nav.get(`/entrevistas/${e.id}`);
+    // …y Beto la abrió justo antes.
+    Object.assign(e, { enCursoPor: 'id-beto', enCursoDesde: new Date(AHORA).toISOString() });
     const sinIgual = await nav.post(`/entrevistas/${e.id}/abrir`, {}, JSON_ACCEPT);
     assert.equal(sinIgual.estado, 409);
     assert.deepEqual(json(sinIgual), { error: 'BETO PRUEBA está haciendo esta entrevista. ¿Abrirla igual?', codigo: 'en_curso' });
@@ -180,7 +177,6 @@ test('HU-09.9 · RN-13 · si otra persona la abrió un momento antes, abrir no s
     assert.equal(conIgual.estado, 200);
     assert.equal(e.enCursoPor, 'id-ana', '"Abrir igual" sí');
     assert.deepEqual(base.aperturas.map((a) => a.igual), [false, true]);
-    // La pantalla con "Abrir igual" se lo dice al JavaScript.
     assert.ok((await nav.get(`/entrevistas/${e.id}?igual=1`)).texto.includes('data-igual="1"'));
     assert.ok((await nav.get(`/entrevistas/${e.id}`)).texto.includes('data-igual=""'));
   });
@@ -254,7 +250,6 @@ test('HU-09.5 · HU-09.6 · lo que falta o está fuera de las reglas no se guard
     assert.equal(base.guardados.length, 0, 'ni se llega a la base');
     assert.equal(e.estado, 'pendiente');
 
-    // Sin JavaScript: la página vuelve con lo escrito y los textos bajo cada campo.
     const sinJs = await nav.post(`/entrevistas/${e.id}`, completa({ edad: '', relato: 'Lo que pasó' }));
     assert.equal(sinJs.estado, 422);
     assert.ok(sinJs.texto.includes('<p id="error-edad" class="campo__error">Falta este dato.</p>'));
@@ -270,7 +265,6 @@ test('CB-17 · si otra persona la guardó un momento antes, gana la primera y no
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     await nav.get(`/entrevistas/${e.id}`);
-    // Beto la guarda primero (como si lo hiciera desde su celular).
     const beto = fabrica({ auth: { getUser: async () => ({ data: { user: { id: 'id-beto' } } }) } });
     await beto.guardarEntrevista(e.id, { edad: 50, fecha_accidente: '2026-11-06', lugar: 'Otro lugar', tipo_declaracion: 'P/M', relato: 'Lo de Beto.' });
     const respuesta = await nav.post(`/entrevistas/${e.id}`, completa(), JSON_ACCEPT);
@@ -298,7 +292,8 @@ test('CB-24 · PYA tanda 9 · un segundo guardado mío con OTROS datos no se tra
 test('HU-09.6 · PYA tanda 9 · si a medianoche la base ya dice que la fecha es posterior a hoy, se avisa en el campo', async () => {
   const { app, verde, base } = await preparar();
   const e = verde('993003');
-  base.hoyDeLaBase = '2026-11-06'; // el reloj de la base va un día atrás del servidor (07/11)
+  // El reloj de la base va un día atrás del servidor (07/11).
+  base.hoyDeLaBase = '2026-11-06';
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     await nav.get(`/entrevistas/${e.id}`);
@@ -355,7 +350,6 @@ test('base · si mientras se llenaba alguien marcó "Salió" o la cambió a rojo
     assert.equal(salio.estado, 'salio');
     assert.equal(base.entrevistas.size, 1);
 
-    // Sin JavaScript, la página vuelve con lo escrito y el aviso arriba.
     const sinJs = await nav.post(`/entrevistas/${salio.id}`, completa());
     assert.equal(sinJs.estado, 409);
     assert.ok(sinJs.texto.includes('BETO PRUEBA marcó que este paciente salió.'));

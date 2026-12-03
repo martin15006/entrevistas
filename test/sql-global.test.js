@@ -1,8 +1,6 @@
 'use strict';
 
-// CL-11: database/global.sql es la base completa en un solo archivo. Debe dejar la base
-// EXACTAMENTE igual que aplicar los archivos numerados (01, 02…) en orden. Si alguien agrega
-// un 03 y se olvida de actualizar global.sql, esta prueba falla.
+// global.sql es la base completa en un solo archivo: debe dejarla igual que aplicar los numerados en orden.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +18,6 @@ test('CL-11 · los archivos numerados van en orden, sin números repetidos ni sa
   archivos.forEach((nombre, indice) => {
     assert.equal(Number(nombre.slice(0, 2)), indice + 1, `${nombre} debería ser el número ${indice + 1}`);
   });
-  // Solo hay archivos numerados y global.sql: nada suelto que nadie sepa cuándo correr.
   const otros = fs.readdirSync(CARPETA).filter((n) => n.endsWith('.sql') && n !== 'global.sql' && !archivos.includes(n));
   assert.deepEqual(otros, []);
 });

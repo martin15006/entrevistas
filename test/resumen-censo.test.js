@@ -1,18 +1,14 @@
 'use strict';
 
-// HU-04 · El resumen que se ve antes de guardar y lo que se guarda (funciones puras).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { armarResumen, candidatosParaGuardar, listarFilas } = require('../lib/resumen-censo');
 
-/** Un paciente leído del censo (como lo devuelve leerCenso). Datos inventados (CL-01). */
 const fila = (datos) => ({
   fila: 4, piso: 'Observacion', cama: '1 (Hombre)', cedula: '9900000001', nombre: 'ANA PRUEBA ÑÚÑEZ',
   fechaIngreso: '2026-11-06', dias: 0, ...datos,
 });
 
-/** Un censo leído con N pacientes, de los que los primeros `candidatos` tienen día 0. */
 function censo({ pacientes = 47, candidatos = 12, fecha = '2026-11-06', saltadas = [], repetidas = [] } = {}) {
   const filas = Array.from({ length: pacientes }, (_, i) => fila({
     fila: 4 + i, cedula: String(9900000001 + i), dias: i < candidatos ? 0 : 5,
@@ -97,7 +93,8 @@ test('base · el orden de los avisos: primero "ya hay un censo", después los de
 
 test('RNF-04 · CL-02 · RN-01 · se guardan solo los candidatos, y de cada uno solo lo permitido', () => {
   const leido = censo({ pacientes: 5, candidatos: 3 });
-  leido.filas[2].piso = 'QUIRÓFANO'; // día 0, pero de Quirófano
+  // Día 0, pero de Quirófano.
+  leido.filas[2].piso = 'QUIRÓFANO';
   leido.filas[1].dias = 1;
   const guardar = candidatosParaGuardar(leido.filas);
   assert.equal(guardar.length, 2, 'filas 1 y 2 (días 0 y 1); ni Quirófano ni los de día 5');

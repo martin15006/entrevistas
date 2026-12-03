@@ -1,21 +1,5 @@
 'use strict';
 
-// HU-09 · Llenar la entrevista.
-// GET  /entrevistas/:id           el formulario (o el aviso de HU-09.9 si otra persona lo tiene abierto)
-// GET  /entrevistas/:id?igual=1   "Abrir igual" (HU-09.9)
-// POST /entrevistas/:id           "Guardar entrevista" (HU-09.4 a 09.7, CB-17)
-// POST /entrevistas/:id/abrir     RN-13 · lo marca "En curso" (lo llama public/js/entrevista.js al abrir;
-//                                 con igual=1 después de "Abrir igual"). Devuelve la hora de la apertura.
-// POST /entrevistas/:id/soltar    RN-13 · lo suelta al salir del formulario (con esa hora: desde)
-// GET  /token                     CB-02 · el token anti-falsificación nuevo, después de volver a entrar
-// GET  /entrevistas/:id/estado    HU-06.7 · lo que pregunta el formulario cada 10 segundos (el pedido de rojo)
-// GET|POST /entrevistas/:id/salio      HU-10.1 · la pregunta (sin JavaScript) y marcar Salió
-// GET|POST /entrevistas/:id/deshacer   HU-10.2 · la pregunta (sin JavaScript) y deshacer (hasta 3 días)
-// GET|POST /entrevistas/:id/corregir   HU-11 · corregir una Entrevistado (hasta 3 días, enmienda 9)
-// Guardar es un formulario de verdad: sin JavaScript funciona recargando la página; con JavaScript
-// guarda con fetch y, si algo falla, todo lo escrito sigue en la pantalla (CB-01, CB-02).
-// La base decide quién gana si dos personas guardan a la vez (CB-17).
-
 const express = require('express');
 const { hoyBogota, esInstante, esFechaIso } = require('../lib/fechas');
 const { validarEntrevista } = require('../lib/reglas');
@@ -24,14 +8,13 @@ const { horaDe } = require('../lib/revision');
 const { MENSAJES } = require('../lib/mensajes');
 const { quiereJson, responderError } = require('../middleware/seguridad');
 
-const ID = /^[1-9]\d{0,14}$/; // un número entero positivo (los id de la base)
-const VOLVER_GUARDADA = '/entrevistas?guardada=1'; // HU-09.4: "Entrevista guardada." y a Pendientes
-const VERSION = /^\d{1,9}$/; // HU-11 · CB-17: la versión de la entrevista con la que se abrió el formulario
+const ID = /^[1-9]\d{0,14}$/;
+const VOLVER_GUARDADA = '/entrevistas?guardada=1';
+const VERSION = /^\d{1,9}$/;
 
 function crearRutasDeFormulario({ reloj = Date.now } = {}) {
   const rutas = express.Router();
 
-  /** El id de la ruta como número, o null si no es un id (y entonces esa ruta no es esta). */
   const idDe = (req) => (ID.test(req.params.id) ? Number(req.params.id) : null);
 
   async function mostrar(req, res, entrevista, opciones = {}, estado = 200) {
@@ -39,7 +22,6 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     res.status(estado).render('entrevista', { titulo: vista.titulo, pagina: 'entrevista', cuenta: req.cuenta, vista });
   }
 
-  // CB-02 · Después de entrar otra vez (en otra pestaña), el token cambió: la pantalla pide el nuevo.
   rutas.get('/token', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ token: res.locals.csrf });
@@ -49,12 +31,10 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     const id = idDe(req);
     if (id === null) return next();
     const entrevista = await req.datos.verEntrevista(id);
-    if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste); // CB-20
+    if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
     return mostrar(req, res, entrevista, { igual: req.query.igual === '1' });
   });
 
-  // RN-13 · HU-09.9 · La base decide en el mismo momento si otra persona la tiene (PYA tanda 9):
-  // sin "Abrir igual" no se le quita. Devuelve la hora de esta apertura (para soltarla después).
   rutas.post('/entrevistas/:id/abrir', async (req, res, next) => {
     const id = idDe(req);
     if (id === null) return next();
@@ -67,7 +47,7 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     return res.status(409).json({ error: MENSAJES.noPendiente, codigo: 'no_pendiente' });
   });
 
-  // RN-13 · Se suelta solo la apertura de esta pantalla (desde): recargar u otra pestaña no la sueltan.
+  // Se suelta solo la apertura de esta pantalla (recargar u otra pestaña no la sueltan).
   rutas.post('/entrevistas/:id/soltar', async (req, res, next) => {
     const id = idDe(req);
     if (id === null) return next();
@@ -88,15 +68,13 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
       try {
         respuesta = await req.datos.guardarEntrevista(id, revision.datos);
       } catch (error) {
-        // Justo a medianoche, el reloj de la base ya puede ir en el día siguiente (o el del servidor):
-        // si la base dice que la fecha es posterior a hoy, se avisa en el campo (PYA tanda 9).
+        // A medianoche la base puede ir ya en el día siguiente: el error va en el campo.
         if (error?.code !== '22023') throw error;
         revision.errores = { fecha_accidente: 'fechaAccidenteFutura' };
         revision.primero = 'fecha_accidente';
       }
     }
 
-    // HU-09.5 · HU-09.6 · Falta algo o algo está fuera de las reglas: no se guarda nada.
     if (revision.primero) {
       if (quiereJson(req)) {
         const errores = Object.fromEntries(Object.entries(revision.errores).map(([campo, clave]) => [campo, MENSAJES[clave]]));
@@ -112,7 +90,7 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
       return quiereJson(req) ? res.json({ ok: true, ir: VOLVER_GUARDADA }) : res.redirect(303, VOLVER_GUARDADA);
     }
 
-    // CB-17 y los otros cambios de un momento antes: no se pisa nada, y la persona ve por qué.
+    // Otra persona la cambió un momento antes: no se pisa nada, y se dice por qué.
     let error;
     if (resultado === 'ya_entrevistado') error = MENSAJES.guardadaPorOtro(respuesta.por);
     else if (resultado === 'salio') error = MENSAJES.salioPorOtro(respuesta.por);
@@ -125,8 +103,6 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     return mostrar(req, res, { ...entrevista, estado: 'pendiente' }, { igual: true, enviados: req.body, aviso: error }, 409);
   });
 
-  // HU-06.7 · Lo que pregunta el formulario cada 10 segundos: si sigue Pendiente, si hay un pedido de
-  // rojo para quien la está haciendo y, si ya no existe porque pasó a rojo, adónde ir.
   rutas.get('/entrevistas/:id/estado', async (req, res, next) => {
     const id = idDe(req);
     if (id === null) return next();
@@ -144,10 +120,6 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     return res.json(respuesta);
   });
 
-  // --- HU-10 · Salió y Deshacer. Sin JavaScript, el GET muestra la pregunta (RNF-11, dentro de la
-  // página) y el POST hace el cambio; con JavaScript la pregunta sale en la misma pantalla. ---
-
-  /** La página que pregunta antes de marcar Salió o deshacerlo (cuando no hay JavaScript). */
   function preguntar(res, req, { texto, accion, si, volver }) {
     res.render('confirmar', { titulo: 'Confirmar', pagina: 'entrevistas', cuenta: req.cuenta, confirmar: { texto, accion, si, no: MENSAJES.cancelar, volver } });
   }
@@ -158,7 +130,7 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     const entrevista = await req.datos.verEntrevista(id);
     if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
     if (entrevista.estado !== 'pendiente') return responderError(req, res, 409, MENSAJES.noPendiente);
-    // Martín, 2026-11-17 · Mientras otra persona la está haciendo, solo ella marca "Salió" (la base lo revisa otra vez).
+    // Mientras otra persona la está haciendo, solo ella marca "Salió".
     if (entrevista.en_curso_por) return responderError(req, res, 409, MENSAJES.soloQuienLaHace(entrevista.en_curso_por));
     return preguntar(res, req, {
       texto: MENSAJES.salioPregunta(entrevista.nombre), accion: `/entrevistas/${id}/salio`, si: MENSAJES.salioSi, volver: '/entrevistas',
@@ -178,7 +150,7 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     if (resultado === 'ya_entrevistado') error = MENSAJES.guardadaPorOtro(respuesta.por);
     else if (resultado === 'ya_salio') error = MENSAJES.yaSalio(respuesta.por);
     else if (resultado === 'no_existe') error = MENSAJES.entrevistaBorrada;
-    else if (resultado === 'en_curso') error = MENSAJES.soloQuienLaHace(respuesta.por); // Martín, 2026-11-17
+    else if (resultado === 'en_curso') error = MENSAJES.soloQuienLaHace(respuesta.por);
     else throw new Error('marcar_salio respondió algo inesperado');
     return responderError(req, res, 409, error);
   });
@@ -210,15 +182,13 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     throw new Error('deshacer_salio respondió algo inesperado');
   });
 
-  // --- HU-11 · Corregir una entrevista guardada (enmienda 9). Sin "En curso": si dos personas corrigen
-  // a la vez, las separa la versión con la que se abrió el formulario (CB-17). ---
+  // Corregir una entrevista: si dos corrigen a la vez, gana la primera (por la versión).
 
   rutas.get('/entrevistas/:id/corregir', async (req, res, next) => {
     const id = idDe(req);
     if (id === null) return next();
     const entrevista = await req.datos.verEntrevista(id);
     if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
-    // Una que todavía no está hecha no se corrige: se llena (o se ve que salió).
     if (entrevista.estado !== 'entrevistado') return res.redirect(303, `/entrevistas/${id}`);
     return mostrar(req, res, entrevista, { corregir: true });
   });
@@ -239,14 +209,12 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
       try {
         respuesta = await req.datos.corregirEntrevista(id, revision.datos, version);
       } catch (error) {
-        // Justo a medianoche la base ya puede ir en el día siguiente: el error va en el campo (PYA tanda 9).
         if (error?.code !== '22023') throw error;
         revision.errores = { fecha_accidente: 'fechaAccidenteFutura' };
         revision.primero = 'fecha_accidente';
       }
     }
 
-    // HU-11.1 · Las mismas validaciones de HU-09: falta algo o algo está fuera de las reglas.
     if (revision.primero) {
       if (quiereJson(req)) {
         const errores = Object.fromEntries(Object.entries(revision.errores).map(([campo, clave]) => [campo, MENSAJES[clave]]));
@@ -259,20 +227,18 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
 
     const resultado = respuesta?.resultado;
     if (resultado === 'ok') {
-      // HU-11.1 · "Cambios guardados." en "Entrevistados" del día en que se hizo (con el id: el aviso lo confirma).
       const ir = `/entrevistas?pestana=entrevistados${esFechaIso(respuesta.dia) ? `&dia=${respuesta.dia}` : ''}&corregida=${id}`;
       return quiereJson(req) ? res.json({ ok: true, ir }) : res.redirect(303, ir);
     }
 
     let error;
-    if (resultado === 'ya_corregida') error = MENSAJES.guardadaPorOtro(respuesta.por); // CB-17
-    else if (resultado === 'vencido') error = MENSAJES.noSePuedeCorregir; // enmienda 9
+    if (resultado === 'ya_corregida') error = MENSAJES.guardadaPorOtro(respuesta.por);
+    else if (resultado === 'vencido') error = MENSAJES.noSePuedeCorregir;
     else if (resultado === 'no_existe') return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
     else if (resultado === 'no_entrevistado') return responderError(req, res, 400, MENSAJES.solicitudMala);
     else throw new Error('corregir_entrevista respondió algo inesperado');
 
     if (quiereJson(req)) return res.status(409).json({ error, codigo: resultado });
-    // Sin JavaScript: lo escrito sigue ahí, con el aviso (y la versión vieja: hay que recargar para ver lo otro).
     const entrevista = await req.datos.verEntrevista(id);
     if (!entrevista) return responderError(req, res, 409, error);
     return mostrar(req, res, entrevista, { corregir: true, version, enviados: req.body, aviso: error }, 409);

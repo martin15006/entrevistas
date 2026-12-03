@@ -1,19 +1,19 @@
 'use strict';
 
-// Ayudante de pruebas: un Supabase de mentira para probar el login sin internet.
-// Guarda la "sesión" en una cookie propia y contesta como lo haría Supabase.
-// Las cuentas son inventadas (CL-01).
+// Un Supabase de mentira para probar sin internet.
 
 const { parseCookieHeader } = require('@supabase/ssr');
 
 const COOKIE = 'sb-falso';
 
-/**
- * cuentas: [{ id, correo, contrasena, perfil: { nombre, rol, activo } | null }]
- * Devuelve { clientes, registro } — registro anota lo que pasó, y deja simular fallas.
- */
+// El id de la sesión que lleva el token falso (como el session_id del token de Supabase).
+const SESION_FALSA = '5e5e5e5e-0000-4000-8000-000000000001';
+const tokenFalso = () => ['x', Buffer.from(JSON.stringify({ session_id: SESION_FALSA })).toString('base64url'), 'y'].join('.');
+
 function crearSupabaseFalso(cuentas = []) {
   const registro = {
+    // sinSesion: cuentas a las que les cerraron las sesiones (vuelven a tener al entrar otra vez).
+    sinSesion: new Set(), comprobaciones: [], cierresDesechable: 0,
     entradas: 0, cierres: [], caido: false, perfilFalla: false, cierreFalla: false, llamadasDeAdmin: [],
   };
   const buscar = (id) => cuentas.find((cuenta) => cuenta.id === id);
@@ -30,23 +30,25 @@ function crearSupabaseFalso(cuentas = []) {
           const cuenta = cuentas.find((c) => c.correo === email && c.contrasena === password);
           if (!cuenta) return { data: { user: null, session: null }, error: { code: 'invalid_credentials', status: 400 } };
           sesion = cuenta.id;
+          registro.sinSesion.delete(cuenta.id);
           res.appendHeader('Set-Cookie', `${COOKIE}=${cuenta.id}; Path=/; HttpOnly; SameSite=Lax`);
           return { data: { user: { id: cuenta.id }, session: {} }, error: null };
         },
         async getUser() {
-          if (!sesion) return { data: { user: null }, error: { code: 'session_missing', status: 400 } };
+          if (!sesion || registro.sinSesion.has(sesion)) return { data: { user: null }, error: { code: 'session_missing', status: 400 } };
           return { data: { user: { id: sesion } }, error: null };
+        },
+        async getSession() {
+          return { data: { session: sesion ? { access_token: tokenFalso() } : null }, error: null };
         },
         async signOut({ scope } = {}) {
           registro.cierres.push(scope ?? 'global');
-          // Simula un corte de Supabase: no cierra nada y devuelve un error.
           if (registro.cierreFalla) return { error: { code: 'unexpected_failure', status: 500 } };
           sesion = null;
           res.appendHeader('Set-Cookie', `${COOKIE}=; Path=/; Max-Age=0`);
           return { error: null };
         },
       },
-      // Solo lo que usa lib/datos.js: from('perfiles').select(…).eq('id', id).maybeSingle()
       from(tabla) {
         let id = null;
         const consulta = {
@@ -64,9 +66,6 @@ function crearSupabaseFalso(cuentas = []) {
         };
         return consulta;
       },
-      // Las funciones de la base (rpc): aquí no hay datos. Las pruebas que los necesitan usan la
-      // base falsa (test/ayudantes/datos-falsos.js); las del login solo necesitan que la pantalla
-      // de inicio (Entrevistas) se vea, aunque esté vacía.
       async rpc(nombre) {
         registro.llamadasRpc = (registro.llamadasRpc ?? 0) + 1;
         return { data: null, error: null, nombre };
@@ -74,22 +73,32 @@ function crearSupabaseFalso(cuentas = []) {
     };
   }
 
-  // El cliente de administración solo se usa de respaldo, para cerrar sesiones (rpc).
   const admin = () => ({
     async rpc(nombre, argumentos) {
       registro.llamadasDeAdmin.push({ nombre, argumentos });
       return { data: null, error: null };
     },
   });
-  const noSeUsa = () => { throw new Error('Este cliente no se usa en estas pruebas'); };
-  return { clientes: { porPeticion, admin, desechable: noSeUsa }, registro, cuentas };
+  // Para comprobar una contraseña sin tocar la sesión de la visita.
+  const desechable = () => ({
+    auth: {
+      async signInWithPassword({ email, password }) {
+        registro.comprobaciones.push(email);
+        if (registro.caido) return { data: { user: null, session: null }, error: { code: 'unexpected_failure', status: 500 } };
+        const cuenta = cuentas.find((c) => c.correo === email && c.contrasena === password);
+        if (!cuenta) return { data: { user: null, session: null }, error: { code: 'invalid_credentials', status: 400 } };
+        return { data: { user: { id: cuenta.id }, session: {} }, error: null };
+      },
+      async signOut() {
+        registro.cierresDesechable += 1;
+        return { error: null };
+      },
+    },
+  });
+  return { clientes: { porPeticion, admin, desechable }, registro, cuentas };
 }
 
-/**
- * Un "navegador" mínimo: recuerda las cookies entre página y página, no sigue las
- * redirecciones solo (así se pueden revisar) y guarda el token anti-falsificación de la
- * última página para enviarlo en los formularios.
- */
+/** Un navegador mínimo: guarda las cookies y no sigue las redirecciones solo (así se pueden revisar). */
 function crearNavegador(base) {
   const cookies = new Map();
   let token = '';
@@ -120,13 +129,11 @@ function crearNavegador(base) {
   return {
     get: (ruta, cabeceras) => pedir(ruta, { cabeceras }),
     post: (ruta, campos = {}, cabeceras) => pedir(ruta, { method: 'POST', campos: { _csrf: token, ...campos }, cabeceras }),
-    /** Como la pantalla del censo: el archivo crudo, con el token en la cabecera, pidiendo JSON. */
     subir: (ruta, archivo, cabeceras = {}) => pedir(ruta, {
       method: 'POST',
       cuerpo: archivo,
       cabeceras: { 'content-type': 'application/octet-stream', 'x-csrf-token': token, accept: 'application/json', ...cabeceras },
     }),
-    /** Como public/js/buscar.js: un objeto en JSON, con el token en la cabecera, pidiendo JSON. */
     enviarJson: (ruta, objeto, cabeceras = {}) => pedir(ruta, {
       method: 'POST',
       cuerpo: JSON.stringify(objeto),
@@ -137,4 +144,4 @@ function crearNavegador(base) {
   };
 }
 
-module.exports = { crearSupabaseFalso, crearNavegador };
+module.exports = { crearSupabaseFalso, crearNavegador, SESION_FALSA };

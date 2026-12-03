@@ -1,8 +1,5 @@
 'use strict';
 
-// HU-14 · Ver una entrevista y copiar sus campos, de punta a punta con el servidor de prueba
-// (Supabase y base falsos). La lectura de verdad (database/14) se prueba en vivo. Todo es inventado (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { crearApp } = require('../app');
@@ -56,7 +53,6 @@ test('HU-14 · "Ver" en cada fila de Entrevistados y Salieron (aclaración 2026-
   const { app, hecha, salio } = await preparar();
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
-    // El enlace lleva de dónde se abrió (pestaña y día), para "Volver" (PYA tanda 12).
     const hechas = (await nav.get('/entrevistas?pestana=entrevistados')).texto;
     assert.ok(hechas.includes(`<a class="boton boton--secundario fila-entrevista__accion" href="/entrevistas/${hecha.id}/ver?desde=entrevistados&amp;dia=2026-11-07">Ver</a>`));
     const salieron = (await nav.get('/entrevistas?pestana=salieron')).texto;
@@ -80,13 +76,10 @@ test('HU-14.1-5 · la pantalla: cada campo con "Copiar", "—" sin botón, la de
     assert.ok(t.includes('<p id="anuncio-copiar" class="ver__anuncio" role="status" aria-live="polite"></p>'), 'HU-14.2: "Copiado" también para el lector de pantalla');
     assert.ok(t.includes('data-copiar="06/11/2026"'), 'HU-14.4: la fecha DD/MM/AAAA');
     assert.ok(t.includes('data-copiar="P/M - Iba de pasajero.\nLo cerró un carro."'), 'HU-14.4: la declaración, con su salto de línea');
-    // HU-14.3 · La hora no se escribió: "—" y sin botón.
     assert.ok(t.includes('<span class="ver__valor" id="valor-hora_accidente">—</span>'));
     assert.ok(!t.includes('data-valor="valor-hora_accidente"'));
-    // Aclaración 2026-11-19 · "No sabe" se ve, sin "Copiar".
     assert.ok(t.includes('<span class="ver__valor" id="valor-placa">No sabe</span>'));
     assert.ok(!t.includes('data-valor="valor-placa"'));
-    // CL-05 · Lo que escribió una persona va escapado, también dentro del botón.
     assert.ok(t.includes('Calle 10 &lt;b&gt;con&lt;/b&gt; carrera 5'));
     assert.ok(!t.includes('<b>con</b>'));
     assert.ok(t.includes(`<a class="boton" href="/entrevistas/${hecha.id}/corregir">Corregir</a>`));
@@ -116,7 +109,6 @@ test('PYA tanda 12 · "Volver" regresa a la pestaña y el día de donde se abri�
     const volver = async (consulta) => /<a class="boton boton--secundario" href="([^"]+)">Volver<\/a>/.exec((await nav.get(`/entrevistas/${salio.id}/ver${consulta}`)).texto)[1];
     assert.equal(await volver('?desde=salieron&dia=2026-11-01'), '/entrevistas?pestana=salieron&amp;dia=2026-11-01', 'el día que se estaba mirando');
     assert.equal(await volver('?desde=entrevistados'), '/entrevistas?pestana=entrevistados', 'aunque mientras tanto haya cambiado de estado');
-    // Lo que no es una de las dos pestañas, o no es un día, no se usa: vuelve por su estado y su día.
     for (const consulta of ['', '?desde=pendientes', '?desde=//otro-sitio', '?desde=salieron&dia=mañana']) {
       const destino = await volver(consulta);
       assert.ok(destino === '/entrevistas?pestana=salieron&amp;dia=2026-11-07' || destino === '/entrevistas?pestana=salieron', consulta);

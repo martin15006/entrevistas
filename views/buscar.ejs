@@ -1,10 +1,4 @@
-<%#
-  HU-13 · Buscar por cédula o nombre (enmienda 10). Recibe: vista (lo que arma lib/buscar.js), textos y cuenta.
-  Sin JavaScript: el formulario manda lo escrito con POST y vuelve a /buscar?b=<sobre> (HU-13.5: lo escrito
-  nunca va en la dirección). Con JavaScript (public/js/buscar.js): busca mientras se escribe, sin recargar,
-  y arma cada resultado con la plantilla de abajo y textContent. CL-05: todo escapado.
-  El campo no se guarda en el navegador (autocomplete="off"): en un PC compartido no quedan cédulas sugeridas.
--%>
+<%# El campo no se guarda en el navegador: en un PC compartido no quedan cédulas sugeridas. -%>
 <% const v = locals.vista; const t = locals.textos; -%>
 <%- include('partes/arriba', { titulo: 'Buscar', pagina: 'buscar', estilos: ['buscar'] }) %>
     <section class="buscar" aria-labelledby="titulo-buscar">
@@ -21,14 +15,10 @@
         </div>
       </form>
 
-      <%# HU-13.3 · HU-13.4 · "No hay entrevistas con «…»." o "Escribe al menos 3 letras o números." %>
       <p class="aviso buscar__aviso" id="buscar-mensaje"<% if (!v.mensaje) { %> hidden<% } %>><%= v.mensaje || '' %></p>
-      <%# Enmienda 10 · Hay más de 50. %>
       <p class="aviso buscar__aviso" id="buscar-mas"<% if (!v.hayMas) { %> hidden<% } %>><%= v.hayMas || '' %></p>
-      <%# Para quien usa lector de pantalla: cuántas encontró, al cambiar mientras escribe (no se ve). %>
       <p class="buscar__anuncio" id="buscar-anuncio" role="status" aria-live="polite"></p>
 
-      <%# HU-13.2 · Del censo más reciente al más antiguo, cada una con "Ver" (HU-14). %>
       <ul class="buscar__resultados" id="buscar-resultados">
         <% for (const r of v.resultados) { %>
           <li class="buscar__resultado">

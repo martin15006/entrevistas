@@ -1,7 +1,6 @@
 'use strict';
 
-// Ayudante de pruebas: levanta la app en un puerto libre de este PC, hace la prueba y la
-// apaga siempre (aunque la prueba falle), cerrando también las conexiones abiertas.
+// Levanta la app en un puerto libre, hace la prueba y la apaga siempre.
 
 /** Configuración de mentira: ninguna llave es real. */
 const CONFIG = Object.freeze({

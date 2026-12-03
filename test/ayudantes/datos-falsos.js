@@ -1,60 +1,47 @@
 'use strict';
 
-// Ayudante de pruebas: la puerta a la base (lib/datos.js) con los datos guardados en memoria.
-// Imita lo que hacen en la base de verdad:
-// - guardar_censo() (database/05): crea el censo o usa el que ya existe, y agrega solo los
-//   candidatos nuevos sin tocar la decisión de los que ya estaban;
-// - revision_del_censo() y decidir_candidato() (database/06 y 11): la misma regla de "Por revisar"
-//   (decidido aquí, con entrevista, o decidido en un censo posterior) y las mismas respuestas;
-// - el formulario (10), el pedido de rojo, Salió y Deshacer (11 y 12), corregir (13) y buscar (15), con el mismo reloj de las pruebas.
-// Lo de verdad se prueba en vivo (test-vivo/), contra el SQL real.
+// Ayudante de pruebas: la base de datos en memoria. Imita las funciones de la base; lo de verdad se prueba en vivo.
 
 const { crearDatos } = require('../../lib/datos');
 const { hoyBogota } = require('../../lib/fechas');
 
-// RN-13 · CB-27 · Como en la base (en_curso_vigente, database/10): "En curso" dura 15 minutos.
+// "En curso" dura 15 minutos, como en la base.
 const QUINCE_MINUTOS = 15 * 60 * 1000;
-// Una entrevista pendiente todavía no tiene datos (como en la base: todo en null).
 const VACIA = Object.freeze({
   edad: null, fecha_accidente: null, hora_accidente: null, lugar: null, direccion: null, telefono: null,
   tipo_declaracion: null, relato: null, placa: null, placa_no_sabe: false,
 });
 
-/** @param reloj hora en milisegundos para "decidido en" (las pruebas la fijan) */
 function crearBaseFalsa({ reloj = Date.now } = {}) {
   const base = {
-    censos: new Map(), // fecha → { id, fecha, candidatos: Map(clave de estancia → candidato) }
-    // clave de estancia → { id, candidatoId, estado } (+ lo que pongan las pruebas: enCursoPor, enCursoDesde,
-    // entrevistadoPor, entrevistadoEn, salioPor, salioEn).
+    // fecha → { id, fecha, candidatos: Map(clave de estancia → candidato) }
+    censos: new Map(),
+    // clave de estancia → { id, candidatoId, estado }
     entrevistas: new Map(),
-    llamadas: [], // cada guardarCenso: { fecha, filas }
-    decisiones: [], // cada decidirCandidato: { id, decision, desde }
+    llamadas: [],
+    decisiones: [],
     siguienteId: 1,
     siguienteCandidato: 1,
-    // Como en la base, la entrevista tiene su PROPIO id, distinto del de su candidato (solo los verdes
-    // crean entrevista). Empieza en 1001 para que una prueba note si alguien usa uno por el otro (PYA tanda 8).
+    // La entrevista tiene su propio id, distinto del de su candidato (empieza en 1001 para notar si se confunden).
     siguienteEntrevista: 1001,
-    aperturas: [], // cada abrirEntrevista: { id, igual }
-    soltadas: [], // cada soltarEntrevista: { id, desde }
-    soltadasTodas: [], // cada soltarMisEntrevistas: quién
-    guardados: [], // cada guardarEntrevista: { id, datos }
-    correcciones: [], // cada corregirEntrevista: { id, datos, version } (HU-11)
-    busquedas: [], // cada buscarEntrevistas: { nombre, cedula } (HU-13)
-    hoyDeLaBase: null, // para simular que el reloj de la base va en otro día que el del servidor
-    // HU-06.7 (database/11 y 12) · id → { id, entrevistaId, candidatoId, pedidoPor, para, venceEn (ms), estado,
-    // respondidoPor, respondidoEn (ms), motivo }
+    aperturas: [],
+    soltadas: [],
+    soltadasTodas: [],
+    guardados: [],
+    correcciones: [],
+    busquedas: [],
+    // Para simular que el reloj de la base va en otro día que el del servidor.
+    hoyDeLaBase: null,
     pedidos: new Map(),
     siguientePedido: 501,
   };
 
-  /** HU-06.7 · Los pedidos pendientes de una entrevista ya no siguen, y por qué (como anular_pedidos). */
   function anularPedidos(entrevistaId, motivo) {
     for (const p of base.pedidos.values()) {
       if (p.entrevistaId === entrevistaId && p.estado === 'pendiente') Object.assign(p, { estado: 'sin_efecto', motivo });
     }
   }
 
-  /** HU-06.7 · Como aplicar_pedido_rojo: pasa a rojo a nombre de quien lo pidió. */
   function aplicarPedido(p, estado, por) {
     if (p.estado !== 'pendiente') return p.estado;
     const encontrada = entrevistaPorId(p.entrevistaId);
@@ -67,7 +54,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
     return estado;
   }
 
-  /** HU-06.7 · Como resolver_pedidos_vencidos: los de más de 3 minutos pasan a rojo. */
   function resolver() {
     let n = 0;
     for (const p of base.pedidos.values()) {
@@ -85,7 +71,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
     .flatMap((censo) => [...censo.candidatos.values()].map((candidato) => ({ censo, candidato })));
   const buscar = (id) => todos().find(({ candidato }) => candidato.id === id) ?? null;
 
-  /** La decisión más nueva de la misma estancia en un censo POSTERIOR a esa fecha. */
   function posterior(clave, fecha) {
     return todos()
       .filter(({ censo, candidato }) => candidato.clave === clave && candidato.decision && censo.fecha > fecha)
@@ -94,13 +79,11 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
 
   const porRevisar = (clave, fecha, decision) => decision === null && !base.entrevistas.has(clave) && !posterior(clave, fecha);
 
-  /** La entrevista con ese id (el SUYO, no el del candidato), con su censo y su candidato. */
   function entrevistaPorId(id) {
     const e = [...base.entrevistas.values()].find((x) => x.id === id);
     return e ? { e, ...buscar(e.candidatoId) } : null;
   }
 
-  /** Para las pruebas: decide como si lo hubiera hecho otra persona (sin pasar por la pantalla). */
   function decidirComo(id, decision, por) {
     const { candidato } = buscar(id);
     candidato.decision = decision;
@@ -109,37 +92,29 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
     if (decision === 'entrevistar') {
       base.entrevistas.set(candidato.clave, { id: base.siguienteEntrevista++, candidatoId: id, estado: 'pendiente' });
     } else if (base.entrevistas.get(candidato.clave)?.candidatoId === id) {
-      anularPedidos(base.entrevistas.get(candidato.clave).id, 'rojo'); // RN-07: su pedido, si había, no sigue
+      anularPedidos(base.entrevistas.get(candidato.clave).id, 'rojo');
       base.entrevistas.delete(candidato.clave);
     }
   }
-  const TRES_MINUTOS = 3 * 60 * 1000; // HU-06.7
-  const TRES_DIAS = 3 * 24 * 60 * 60 * 1000; // HU-10.2
+  const TRES_MINUTOS = 3 * 60 * 1000;
+  const TRES_DIAS = 3 * 24 * 60 * 60 * 1000;
   const sePuedeDeshacer = (salioEn) => Boolean(salioEn) && reloj() - Date.parse(salioEn) < TRES_DIAS;
-  // HU-11.1 · Enmienda 9 · Como se_puede_corregir (database/13): hasta 3 días después de hecha.
   const sePuedeCorregir = (entrevistadoEn) => Boolean(entrevistadoEn) && reloj() - Date.parse(entrevistadoEn) < TRES_DIAS;
   const vigente = (desde) => {
     const ms = Date.parse(desde ?? '');
     return !Number.isNaN(ms) && reloj() - ms < QUINCE_MINUTOS;
   };
-  /**
-   * Como otra_persona_en_curso (database/12): quien la tiene "En curso" o, si se la quitaron con
-   * "Abrir igual", quien la tenía antes; solo si es OTRA persona y sigue vigente. El id, o null.
-   */
   function otraPersona(e, quien) {
     if (e.enCursoPor && e.enCursoPor !== quien && vigente(e.enCursoDesde)) return e.enCursoPor;
     if (e.previoPor && e.previoPor !== quien && vigente(e.previoDesde)) return e.previoPor;
     return null;
   }
-  /** Al cambiar de estado ya nadie la está haciendo (como el guardia de entrevistas). */
   const nadieLaHace = { enCursoPor: null, enCursoDesde: null, previoPor: null, previoDesde: null };
 
-  /** (cliente) => datos: perfilDe sigue usando el Supabase falso; lo demás, esta base. */
   function fabrica(cliente) {
     const datos = crearDatos(cliente);
     const nombreDe = async (id) => (id ? (await datos.perfilDe(id))?.nombre ?? null : null);
     const yo = async () => (await cliente.auth.getUser()).data.user.id;
-    /** RN-13 · El nombre de quien la está haciendo, solo si es OTRA persona y no pasaron 15 minutos. */
     const enCursoDeOtro = async (e, quien) => {
       if (!e.enCursoPor || e.enCursoPor === quien) return null;
       const desde = Date.parse(e.enCursoDesde);
@@ -165,7 +140,7 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         let agregados = 0;
         for (const fila of filas) {
           const clave = `${fila.cedula}|${fila.fecha_ingreso}`;
-          if (censo.candidatos.has(clave)) continue; // ya estaba: no se toca
+          if (censo.candidatos.has(clave)) continue;
           censo.candidatos.set(clave, {
             ...fila, id: base.siguienteCandidato, clave, decision: null, decidido_por: null, decidido_en: null,
           });
@@ -176,7 +151,7 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
       },
 
       async revisionDelCenso(fecha) {
-        resolver(); // como lib/datos.js: los pedidos vencidos pasan antes de leer
+        resolver();
         const quien = await yo();
         const fechas = [...base.censos.keys()].sort().reverse();
         const elegida = fecha ?? fechas[0] ?? null;
@@ -203,11 +178,9 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
               };
             }
           }
-          // HU-07 (database/08) · El rojo más reciente de la MISMA estancia en un censo anterior.
           const rojo = todos()
             .filter(({ censo: z, candidato: r }) => r.clave === c.clave && r.decision === 'no_entrevistar' && z.fecha < censo.fecha)
             .sort((a, b) => (a.censo.fecha < b.censo.fecha ? 1 : -1))[0];
-          // HU-06.6 y 06.7 (database/11) · "En curso" de otra persona y el pedido que espera respuesta.
           const suya = entrevista?.candidatoId === c.id ? entrevista : null;
           const pedido = suya ? pedidoPendiente(suya.id) : null;
           resultado.candidatos.push({
@@ -233,8 +206,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         return resultado;
       },
 
-      // Como entrevistas_del_dia() (database/10): todas las pendientes (las más viejas primero), y las
-      // entrevistadas y las que salieron ESE día en Colombia (enmienda 5), cada una con su censo.
       async entrevistasDelDia(fecha) {
         resolver();
         const hoy = hoyBogota(new Date(reloj()));
@@ -273,8 +244,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         return resultado;
       },
 
-      // --- HU-09 · Como ver_entrevista, abrir_entrevista, soltar_entrevista y guardar_entrevista (database/10). ---
-
       async verEntrevista(id) {
         resolver();
         const encontrada = entrevistaPorId(id);
@@ -288,19 +257,13 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
           ...VACIA, ...(e.datos ?? {}),
           en_curso_por: await enCursoDeOtro(e, quien),
           puede_deshacer: e.estado === 'salio' && sePuedeDeshacer(e.salioEn),
-          // HU-11 (database/13) · Quién la hizo y quién la corrigió, y si todavía se puede corregir.
           entrevistado_por: await nombreDe(e.entrevistadoPor), entrevistado_en: e.entrevistadoEn ?? null,
           corregido_por: await nombreDe(e.corregidoPor), corregido_en: e.corregidoEn ?? null,
-          // HU-14.5 (database/14) · Quién marcó Salió y cuándo.
           salio_por: await nombreDe(e.salioPor), salio_en: e.salioEn ?? null,
           puede_corregir: e.estado === 'entrevistado' && sePuedeCorregir(e.entrevistadoEn),
           pedido: pedido ? { id: pedido.id, vence_en: vence(pedido), para_mi: pedido.para === quien, por: await nombreDe(pedido.pedidoPor) } : null,
         };
       },
-
-      // --- HU-13 · Como buscar_entrevistas (database/15): la cédula por inicio o el nombre normalizado por
-      // contenido, sin comodines (CB-15), del censo más reciente al más antiguo (y después por id); las 50
-      // primeras y si hay más (enmienda 10). Lo de verdad se prueba en vivo. ---
 
       async buscarEntrevistas(nombre, cedula) {
         resolver();
@@ -316,14 +279,12 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         return {
           filas: todas.slice(0, 50).map(({ e, candidato: c, censo: z }) => ({
             id: e.id, estado: e.estado, nombre: c.nombre, cedula: c.cedula, censo_fecha: z.fecha,
-            // Como coalesce(piso_actual, piso) en la base: la cama de ahora si HU-12 la cambió (PYA tanda 13).
+            // Como coalesce(piso_actual, piso) en la base.
             piso: e.pisoActual ?? c.piso, cama: e.camaActual ?? c.cama,
           })),
           hay_mas: todas.length > 50,
         };
       },
-
-      // --- HU-06.7 y HU-10 · Como las funciones de database/11. ---
 
       async resolverPedidos() {
         return resolver();
@@ -388,7 +349,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         const quien = await yo();
         if (e.estado === 'entrevistado') return { resultado: 'ya_entrevistado', por: await nombreDe(e.entrevistadoPor) };
         if (e.estado === 'salio') return e.salioPor === quien ? { resultado: 'ok' } : { resultado: 'ya_salio', por: await nombreDe(e.salioPor) };
-        // Martín 2026-11-17 · Mientras otra persona la está haciendo, solo ella marca Salió.
         const otra = otraPersona(e, quien);
         if (otra) return { resultado: 'en_curso', por: await nombreDe(otra) };
         Object.assign(e, { estado: 'salio', salioPor: quien, salioEn: new Date(reloj()).toISOString(), ...nadieLaHace });
@@ -413,7 +373,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         if (!encontrada) return { resultado: 'no_existe' };
         if (encontrada.e.estado !== 'pendiente') return { resultado: 'no_pendiente' };
         const quien = await yo();
-        // HU-09.9 · Si otra persona la está haciendo, sin "Abrir igual" no se le quita.
         if (!igual) {
           const otra = await enCursoDeOtro(encontrada.e, quien);
           if (otra) return { resultado: 'en_curso', por: otra };
@@ -421,7 +380,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         const desde = new Date(reloj()).toISOString();
         const e = encontrada.e;
         if (e.enCursoPor && e.enCursoPor !== quien && vigente(e.enCursoDesde)) {
-          // "Abrir igual" (database/12): queda anotado a quién se le quitó.
           Object.assign(e, { previoPor: e.enCursoPor, previoDesde: e.enCursoDesde });
         } else if (e.previoPor === quien) {
           Object.assign(e, { previoPor: null, previoDesde: null });
@@ -433,7 +391,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
       async soltarEntrevista(id, desde) {
         base.soltadas.push({ id, desde });
         const encontrada = entrevistaPorId(id);
-        // Solo MI apertura: la misma hora que dio abrir.
         const quien = await yo();
         if (encontrada && encontrada.e.enCursoPor === quien && encontrada.e.enCursoDesde === desde) {
           Object.assign(encontrada.e, { enCursoPor: null, enCursoDesde: null });
@@ -462,12 +419,10 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         const { e } = encontrada;
         const quien = await yo();
         if (e.estado === 'entrevistado') {
-          // CB-24 · El MISMO guardado otra vez es un ok; con otros datos no se pisa nada.
           if (e.entrevistadoPor === quien && JSON.stringify(e.datos) === JSON.stringify(datosDeLaEntrevista)) return { resultado: 'ok' };
           return { resultado: 'ya_entrevistado', por: await nombreDe(e.entrevistadoPor) };
         }
         if (e.estado === 'salio') return { resultado: 'salio', por: await nombreDe(e.salioPor) };
-        // Como la base: la fecha del accidente no puede ser posterior a hoy (con SU reloj), ni faltar un obligatorio.
         const hoyDeLaBase = base.hoyDeLaBase ?? hoyBogota(new Date(reloj()));
         if (datosDeLaEntrevista.fecha_accidente > hoyDeLaBase) throw Object.assign(new Error('fecha posterior a hoy'), { code: '22023' });
         for (const obligatorio of ['edad', 'fecha_accidente', 'lugar', 'tipo_declaracion', 'relato']) {
@@ -477,12 +432,10 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
           estado: 'entrevistado', datos: structuredClone(datosDeLaEntrevista), version: (e.version ?? 1) + 1,
           entrevistadoPor: quien, entrevistadoEn: new Date(reloj()).toISOString(), ...nadieLaHace,
         });
-        anularPedidos(e.id, 'guardada'); // HU-06.7 · guardada: el pedido de rojo ya no sigue
+        anularPedidos(e.id, 'guardada');
         return { resultado: 'ok' };
       },
 
-      // HU-11.1 · Como corregir_entrevista (database/13): solo una Entrevistado, el mismo guardado es un ok,
-      // 3 días desde que se hizo y gana la primera (por la versión).
       async corregirEntrevista(id, datosDeLaEntrevista, version) {
         base.correcciones.push({ id, datos: structuredClone(datosDeLaEntrevista), version });
         const encontrada = entrevistaPorId(id);
@@ -517,7 +470,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         if (despues) return { resultado: 'ya_revisado', por: await nombreDe(despues.candidato.decidido_por) };
 
         const quien = await yo();
-        // Como en la base (database/07): al cambiar, también tiene que ser la misma hora (A→B→A).
         const otraHora = (desde ?? null) !== null && candidato.decidido_en !== (desdeEn ?? null);
         if (candidato.decision !== (desde ?? null) || otraHora) {
           if (candidato.decision === decision && candidato.decidido_por === quien) return { resultado: 'ok' };
@@ -525,11 +477,8 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         }
         if (candidato.decision === decision) return { resultado: 'ok' };
         if (entrevista?.estado === 'entrevistado') return { resultado: 'ya_entrevistado' };
-        // Martín 2026-11-17 · Un Salió de hace más de 3 días tampoco se cambia aquí.
         if (entrevista?.estado === 'salio' && !sePuedeDeshacer(entrevista.salioEn)) return { resultado: 'salio_bloqueado' };
 
-        // HU-06.6 · HU-06.7 · El rojo sobre una Pendiente que otra persona está haciendo se le pide
-        // (también a quien se la quitaron con "Abrir igual", database/12).
         if (decision === 'no_entrevistar' && entrevista?.estado === 'pendiente') {
           const otra = otraPersona(entrevista, quien);
           if (otra) {
@@ -538,7 +487,6 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
               return { resultado: 'pedido', pedido: pendiente.id, vence_en: vence(pendiente), para: await nombreDe(pendiente.para) };
             }
             if (pendiente) return { resultado: 'pedido_pendiente', vence_en: vence(pendiente), por: await nombreDe(pendiente.pedidoPor) };
-            // Martín 2026-11-17 · Si esa persona ya dijo que no, no se le vuelve a pedir en 15 minutos.
             const yaDijoQueNo = [...base.pedidos.values()].some((p) => p.entrevistaId === entrevista.id && p.pedidoPor === quien
               && p.estado === 'cancelado' && p.respondidoPor === otra && reloj() - p.respondidoEn < QUINCE_MINUTOS);
             if (yaDijoQueNo) return { resultado: 'pedido_cancelado', por: await nombreDe(otra) };

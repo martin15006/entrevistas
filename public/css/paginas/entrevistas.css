@@ -1,6 +1,3 @@
-/* PANTALLA · Entrevistas (HU-08). Solo las clases de views/entrevistas.ejs (CL-12).
-   Los grupos por servicio y el selector de día son componentes (componentes.css). */
-
 .entrevistas {
   display: grid;
   gap: 1rem;
@@ -12,7 +9,6 @@
   color: var(--texto-suave);
 }
 
-/* HU-08.4 · El aviso de que falta el censo de hoy, con su botón. */
 .entrevistas__censo-de-hoy {
   display: flex;
   flex-wrap: wrap;
@@ -26,7 +22,6 @@
   font-weight: 600;
 }
 
-/* HU-08.1 · Las pestañas: enlaces de 44 px; la abierta, marcada abajo. */
 .pestanas ul {
   display: flex;
   flex-wrap: wrap;
@@ -61,7 +56,6 @@
   list-style: none;
 }
 
-/* Cada entrevista. La pendiente es un enlace: se toca entera para abrir su formulario (HU-08.5). */
 .fila-entrevista {
   display: grid;
   gap: 0.125rem;
@@ -71,7 +65,8 @@
   background: var(--superficie);
   color: var(--texto);
   text-decoration: none;
-  overflow-wrap: anywhere; /* un nombre largo no estira la página de lado (CL-07) */
+  /* Un nombre largo no estira la página de lado. */
+  overflow-wrap: anywhere;
 }
 
 a.fila-entrevista:hover {
@@ -87,7 +82,6 @@ a.fila-entrevista:hover {
   color: var(--texto-suave);
 }
 
-/* "Desde el [fecha]" (HU-08.2) y "En curso · [nombre]" (HU-08.6): se notan sin tapar la fila. */
 .fila-entrevista__desde,
 .fila-entrevista__en-curso {
   justify-self: start;
@@ -103,7 +97,6 @@ a.fila-entrevista:hover {
   border-left: 4px solid var(--acento);
 }
 
-/* HU-10 · Cada fila con su acción ("Salió" o "Deshacer") al lado; en el celular, debajo. */
 .lista-entrevistas__item {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -122,7 +115,6 @@ a.fila-entrevista:hover {
   pointer-events: none;
 }
 
-/* HU-10.2 · Pasados 3 días ya no se puede deshacer. */
 .fila-entrevista__bloqueado {
   color: var(--texto-suave);
   font-size: 0.9375rem;

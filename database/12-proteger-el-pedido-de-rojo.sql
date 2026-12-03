@@ -1,41 +1,11 @@
--- =====================================================================
--- Entrevistas · 12 · Proteger el pedido de rojo (PYA tanda 10 y decisiones de Martín, 2026-11-17)
--- Historial: duodécimo paso, se aplica DESPUÉS de 11-pedir-el-rojo-salio-e-historial.sql.
--- Para una base NUEVA no se usa este archivo: se pega database/global.sql (CL-11).
---
--- 1. Nadie se salta el permiso de quien está haciendo la entrevista (HU-06.6, 06.7):
---    - "Abrir igual" guarda a quién se le quitó: mientras su "En curso" siga vigente, el rojo se le
---      sigue pidiendo a esa persona (en_curso_previo_por / en_curso_previo_desde).
---    - Mientras otra persona la está haciendo, solo ella marca "Salió" (Martín, 2026-11-17).
---    - Si esa persona canceló el pedido, quien lo pidió no lo vuelve a pedir en los 15 minutos
---      siguientes (Martín, 2026-11-17).
--- 2. Un "Salió" de hace más de 3 días tampoco se cambia en Revisión (Martín, 2026-11-17): así
---    queda bloqueado de verdad (antes, rojo y después verde lo devolvían a Pendientes).
--- 3. El rojo de un pedido sale a nombre de quien lo pidió SOLO si de verdad hay un pedido pendiente
---    suyo, y si venció, con la hora del vencimiento (también en el historial). Si su cuenta ya no
---    está activa, el pedido no sigue. Cada pedido que no siguió guarda por qué (motivo).
--- 4. Siempre se aparta en el mismo orden: el paciente, el pedido de rojo y la entrevista. Las
---    funciones que cambian algo ya no aplican los vencidos de todos (eso lo hace el servidor antes
---    de mostrar una pantalla): solo el de su entrevista. Así dos personas a la vez no se traban.
--- 5. El historial tampoco se vacía (truncate) y la llave del servidor ya no lo escribe.
--- 6. limpiar_pruebas borra el historial y los pedidos solo de los pacientes de prueba; si una cuenta
---    de prueba dejó algo en un paciente de verdad, no borra nada y avisa.
--- =====================================================================
+-- 12 · Proteger el pedido de rojo.
 
-
--- ---------------------------------------------------------------------
--- 1. Columnas nuevas.
--- ---------------------------------------------------------------------
--- HU-09.9 · A quién se le quitó la entrevista con "Abrir igual", y desde cuándo la estaba haciendo.
 alter table public.entrevistas add column en_curso_previo_por uuid references public.perfiles (id);
 alter table public.entrevistas add column en_curso_previo_desde timestamptz;
 alter table public.entrevistas add constraint entrevistas_previo_completo check ((en_curso_previo_por is null) = (en_curso_previo_desde is null));
 
--- HU-06.7 · Por qué un pedido no siguió (estado sin_efecto).
 alter table public.pedidos_rojo add column motivo text check (motivo in ('rojo', 'guardada', 'salio', 'cambio', 'cuenta_inactiva'));
 
--- Quién está haciendo la entrevista, si es OTRA persona: quien la tiene "En curso" o, si se la
--- quitaron con "Abrir igual", quien la tenía antes. Las dos, solo mientras su "En curso" siga vigente.
 create or replace function public.otra_persona_en_curso(p_por uuid, p_desde timestamptz, p_previo_por uuid, p_previo_desde timestamptz, p_yo uuid)
 returns uuid
 language sql
@@ -50,20 +20,13 @@ $$;
 revoke execute on function public.otra_persona_en_curso(uuid, timestamptz, uuid, timestamptz, uuid) from public, anon;
 grant execute on function public.otra_persona_en_curso(uuid, timestamptz, uuid, timestamptz, uuid) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 2. Guardias.
--- ---------------------------------------------------------------------
-
--- El guardia de entrevistas: igual que en 10, más las columnas de "Abrir igual" (nacen vacías y se
--- vacían cuando cambia el estado, como "En curso").
 create or replace function public.proteger_entrevista()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 declare
-  yo uuid := (select auth.uid()); -- null cuando es el servidor con la llave secreta
+  yo uuid := (select auth.uid());
 begin
   if tg_op = 'DELETE' then
     if old.estado = 'entrevistado'
@@ -131,7 +94,6 @@ begin
     end if;
   end if;
 
-  -- RN-13 · Al guardarse o marcarse "Salió", ya nadie la está haciendo (PYA tanda 8 y 10).
   if new.estado is distinct from old.estado then
     new.en_curso_por := null; new.en_curso_desde := null;
     new.en_curso_previo_por := null; new.en_curso_previo_desde := null;
@@ -141,9 +103,6 @@ begin
 end;
 $$;
 
--- El guardia de candidatos: el rojo de un pedido (HU-06.7) queda a nombre de quien lo pidió y, si
--- venció, con la hora del vencimiento. Solo lo pide aplicar_pedido_rojo, y solo cuenta si de verdad
--- hay un pedido pendiente de esa persona para este paciente (PYA tanda 10).
 create or replace function public.proteger_candidato()
 returns trigger
 language plpgsql
@@ -165,7 +124,6 @@ begin
   new.piso := old.piso;           new.cama := old.cama;
   new.dias := old.dias;           new.orden := old.orden;
 
-  -- Se puede cambiar de color (RN-07), pero una decisión no vuelve a quedar sin decidir (RN-08).
   if new.decision is distinct from old.decision then
     if new.decision is null then
       raise exception 'Una decisión no vuelve a quedar sin decidir' using errcode = 'check_violation';
@@ -188,8 +146,6 @@ begin
 end;
 $$;
 
--- RN-14 · Cada decisión queda en el historial con quién decidió y a qué hora (la del vencimiento,
--- si fue un pedido que nadie respondió).
 create or replace function public.anotar_decision()
 returns trigger
 language plpgsql
@@ -207,20 +163,12 @@ begin
 end;
 $$;
 
--- RN-14 · El historial tampoco se vacía de una vez (truncate no pasa por el guardia de cada fila).
 create trigger proteger_historial_vaciar
   before truncate on public.historial
   for each statement execute function public.proteger_historial();
 
--- Lo escriben solo las funciones de la base: ni la llave del servidor lo cambia (PYA tanda 10).
 revoke insert, update, delete, truncate, references, trigger on public.historial from service_role;
 
-
--- ---------------------------------------------------------------------
--- 3. El pedido de rojo por dentro.
--- ---------------------------------------------------------------------
-
--- 3.1 Interna · Los pedidos pendientes de una entrevista ya no siguen, y se guarda por qué.
 create or replace function public.anular_pedidos(p_entrevista bigint, p_por uuid, p_motivo text)
 returns void
 language plpgsql
@@ -240,8 +188,6 @@ end;
 $$;
 revoke execute on function public.anular_pedidos(bigint, uuid, text) from public, anon, authenticated, service_role;
 
--- 3.2 Interna · Aplica un pedido: pasa a rojo a nombre de quien lo pidió (RN-07 borra la Pendiente).
---     p_estado 'confirmado' (lo confirmó p_por) o 'vencido' (nadie respondió: p_por es null).
 create or replace function public.aplicar_pedido_rojo(p_pedido bigint, p_estado text, p_por uuid)
 returns text
 language plpgsql
@@ -253,7 +199,6 @@ declare
   v_estado_entrevista text;
   v_en timestamptz;
 begin
-  -- Primero el pedido y después la entrevista: siempre en ese orden, para que nadie se trabe.
   select * into v from public.pedidos_rojo where id = p_pedido for update;
   if not found then return 'no_existe'; end if;
   if v.estado <> 'pendiente' then return v.estado; end if;
@@ -265,7 +210,6 @@ begin
     perform public.anular_pedidos(v.entrevista_id, p_por, 'cambio');
     return 'sin_efecto';
   end if;
-  -- Si a quien lo pidió le desactivaron la cuenta, su pedido no sigue (PYA tanda 10).
   if not exists (select 1 from public.perfiles where id = v.pedido_por and activo) then
     perform public.anular_pedidos(v.entrevista_id, p_por, 'cuenta_inactiva');
     return 'sin_efecto';
@@ -288,8 +232,6 @@ end;
 $$;
 revoke execute on function public.aplicar_pedido_rojo(bigint, text, uuid) from public, anon, authenticated, service_role;
 
--- 3.3 Interna · Si el pedido pendiente de UNA entrevista ya pasó sus 3 minutos, pasa a rojo ahora.
---     La llaman las funciones que cambian algo, antes de apartar la entrevista (el orden de siempre).
 create or replace function public.resolver_pedido_de(p_entrevista bigint)
 returns void
 language plpgsql
@@ -309,7 +251,6 @@ end;
 $$;
 revoke execute on function public.resolver_pedido_de(bigint) from public, anon, authenticated, service_role;
 
--- 3.4 HU-06.7 · La persona que está haciendo la entrevista confirma o cancela el pedido.
 create or replace function public.responder_pedido_rojo(p_pedido bigint, p_confirmar boolean)
 returns jsonb
 language plpgsql
@@ -328,7 +269,6 @@ begin
   if not found then return jsonb_build_object('resultado', 'no_existe'); end if;
   if v.para is distinct from v_yo then return jsonb_build_object('resultado', 'no_es_tuyo'); end if;
   if v.estado <> 'pendiente' then return jsonb_build_object('resultado', v.estado); end if;
-  -- Ya pasaron los 3 minutos: pasó a rojo, se responda lo que se responda.
   if v.vence_en <= now() then
     return jsonb_build_object('resultado', public.aplicar_pedido_rojo(p_pedido, 'vencido', null));
   end if;
@@ -346,7 +286,6 @@ $$;
 revoke execute on function public.responder_pedido_rojo(bigint, boolean) from public, anon;
 grant execute on function public.responder_pedido_rojo(bigint, boolean) to authenticated;
 
--- 3.5 HU-06.7 · Quien pidió el rojo lo puede retirar mientras espera.
 create or replace function public.retirar_pedido_rojo(p_pedido bigint)
 returns jsonb
 language plpgsql
@@ -365,7 +304,6 @@ begin
   if not found then return jsonb_build_object('resultado', 'no_existe'); end if;
   if v.pedido_por is distinct from v_yo then return jsonb_build_object('resultado', 'no_es_tuyo'); end if;
   if v.estado <> 'pendiente' then return jsonb_build_object('resultado', v.estado); end if;
-  -- Ya pasaron los 3 minutos: llegó tarde, el pedido ya pasó a rojo.
   if v.vence_en <= now() then
     return jsonb_build_object('resultado', public.aplicar_pedido_rojo(p_pedido, 'vencido', null));
   end if;
@@ -379,7 +317,6 @@ $$;
 revoke execute on function public.retirar_pedido_rojo(bigint) from public, anon;
 grant execute on function public.retirar_pedido_rojo(bigint) to authenticated;
 
--- 3.6 Cómo va un pedido (para la pantalla de quien lo pidió), con el motivo si no siguió. Solo lee.
 create or replace function public.pedido_rojo(p_pedido bigint)
 returns jsonb
 language plpgsql
@@ -414,10 +351,6 @@ $$;
 revoke execute on function public.pedido_rojo(bigint) from public, anon;
 grant execute on function public.pedido_rojo(bigint) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 4. decidir_candidato: el orden de siempre, la otra persona, los 3 días y no insistir.
--- ---------------------------------------------------------------------
 create or replace function public.decidir_candidato(p_candidato bigint, p_decision text, p_desde text default null, p_desde_en timestamptz default null, p_pedir boolean default false)
 returns jsonb
 language plpgsql
@@ -446,7 +379,6 @@ declare
   v_pedido_para uuid;
   v_vence timestamptz;
 begin
-  -- Corre con permisos de dueño: esta revisión es la que deja afuera a quien no debe entrar.
   if not (select public.es_cuenta_activa()) then
     raise exception 'La cuenta no está activa' using errcode = '42501';
   end if;
@@ -454,7 +386,6 @@ begin
      or (p_desde is not null and p_desde not in ('entrevistar', 'no_entrevistar')) then
     raise exception 'Decisión no válida' using errcode = '22023';
   end if;
-  -- Lo que se decide aquí queda a nombre de quien decide (solo un pedido sale a nombre de otra persona).
   perform set_config('entrevistas.decide_por', '', true);
   perform set_config('entrevistas.decide_en', '', true);
 
@@ -466,8 +397,6 @@ begin
     return jsonb_build_object('resultado', 'no_existe');
   end if;
 
-  -- CB-16 · Las decisiones sobre un mismo paciente (en cualquier censo) se hacen en fila. Siempre en
-  -- este orden: el paciente, el pedido de rojo y la entrevista (PYA tanda 10: así nadie se traba).
   perform 1 from public.estancias where id = v_estancia for update;
   if not found then
     raise exception 'No se pudo apartar al paciente' using errcode = '55P03';
@@ -475,13 +404,11 @@ begin
 
   select id into v_entrevista from public.entrevistas where estancia_id = v_estancia;
   if v_entrevista is not null then
-    -- HU-06.7 · Si su pedido de rojo ya pasó los 3 minutos, pasa ahora, antes de mirar nada.
     perform public.resolver_pedido_de(v_entrevista);
     select p.id, p.pedido_por, p.para, p.vence_en into v_pedido, v_pedido_por, v_pedido_para, v_vence
     from public.pedidos_rojo p where p.entrevista_id = v_entrevista and p.estado = 'pendiente'
     for update;
   end if;
-  -- La entrevista también se aparta: así nadie la marca hecha mientras se decide.
   select id, candidato_id, estado, salio_en, en_curso_por, en_curso_desde, en_curso_previo_por, en_curso_previo_desde
   into v_entrevista, v_entrevista_de, v_estado, v_salio_en, v_en_curso_por, v_en_curso_desde, v_previo_por, v_previo_desde
   from public.entrevistas where estancia_id = v_estancia
@@ -490,7 +417,6 @@ begin
   select decision, decidido_por, decidido_en into v_decision, v_por, v_en
   from public.candidatos where id = p_candidato;
 
-  -- Ya se decidió en otro censo (RN-03, o uno posterior): se cambia allá, no aquí.
   if v_entrevista is not null and v_entrevista_de <> p_candidato then
     select decidido_por into v_otro_por from public.candidatos where id = v_entrevista_de;
     return jsonb_build_object('resultado', 'ya_revisado',
@@ -507,35 +433,28 @@ begin
       'por', (select nombre from public.perfiles where id = v_otro_por));
   end if;
 
-  -- La pantalla mostraba otra cosa: alguien decidió un momento antes (HU-06.5, CB-16). Al cambiar
-  -- una decisión se compara también su hora: A→B→A deja el mismo color, pero no la misma decisión.
   if v_decision is distinct from p_desde
      or (p_desde is not null and v_en is distinct from p_desde_en) then
     if v_decision = p_decision and v_por = v_yo then
-      return jsonb_build_object('resultado', 'ok'); -- CB-24: el mismo toque llegó dos veces
+      return jsonb_build_object('resultado', 'ok');
     end if;
     return jsonb_build_object('resultado', 'ya_revisado',
       'por', (select nombre from public.perfiles where id = v_por));
   end if;
   if v_decision = p_decision then
-    return jsonb_build_object('resultado', 'ok'); -- ya estaba así: nada que cambiar
+    return jsonb_build_object('resultado', 'ok');
   end if;
 
-  -- RN-07 · CB-11 · Con la entrevista hecha, la decisión ya no cambia.
   if v_estado = 'entrevistado' then
     return jsonb_build_object('resultado', 'ya_entrevistado');
   end if;
-  -- HU-10.2 · Un Salió de hace más de 3 días queda así: tampoco se cambia aquí (Martín, 2026-11-17).
   if v_estado = 'salio' and not public.se_puede_deshacer(v_salio_en) then
     return jsonb_build_object('resultado', 'salio_bloqueado');
   end if;
 
-  -- HU-06.6 · HU-06.7 · El rojo sobre una Pendiente que OTRA persona está haciendo se le pide a ella
-  -- (a quien la tiene "En curso" o, si se la quitaron con "Abrir igual", a quien la tenía).
   v_otra := public.otra_persona_en_curso(v_en_curso_por, v_en_curso_desde, v_previo_por, v_previo_desde, v_yo);
   if p_decision = 'no_entrevistar' and v_estado = 'pendiente' and v_otra is not null then
     if v_pedido is not null and v_pedido_por = v_yo then
-      -- CB-24: ya lo había pedido yo.
       return jsonb_build_object('resultado', 'pedido', 'pedido', v_pedido, 'vence_en', v_vence,
         'para', (select nombre from public.perfiles where id = v_pedido_para));
     end if;
@@ -543,8 +462,6 @@ begin
       return jsonb_build_object('resultado', 'pedido_pendiente', 'vence_en', v_vence,
         'por', (select nombre from public.perfiles where id = v_pedido_por));
     end if;
-    -- Si esa persona ya dijo que no, no se le vuelve a pedir en los 15 minutos siguientes: así nadie
-    -- insiste hasta que no alcance a responder (Martín, 2026-11-17).
     if exists (select 1 from public.pedidos_rojo p
                where p.entrevista_id = v_entrevista and p.pedido_por = v_yo and p.estado = 'cancelado'
                  and p.respondido_por = v_otra and public.en_curso_vigente(p.respondido_en)) then
@@ -564,14 +481,11 @@ begin
       'para', (select nombre from public.perfiles where id = v_otra));
   end if;
 
-  -- El guardia de candidatos pone quién y cuándo (RN-08); otro guardia lo anota en el historial.
   update public.candidatos set decision = p_decision where id = p_candidato;
   if p_decision = 'entrevistar' then
-    -- RN-05 · Verde crea la entrevista Pendiente, ligada a este censo.
     insert into public.entrevistas (estancia_id, candidato_id, creado_por)
     values (v_estancia, p_candidato, v_yo);
   elsif v_entrevista is not null then
-    -- RN-07 · De verde a rojo se borra la entrevista Pendiente o Salió (y su pedido, si había, no sigue).
     delete from public.entrevistas where id = v_entrevista;
     if not found then
       raise exception 'La entrevista cambió mientras se decidía' using errcode = '40001';
@@ -585,10 +499,6 @@ $$;
 revoke execute on function public.decidir_candidato(bigint, text, text, timestamptz, boolean) from public, anon;
 grant execute on function public.decidir_candidato(bigint, text, text, timestamptz, boolean) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 5. La revisión: "En curso" con la misma regla que el pedido, y los Salió que ya no se cambian.
--- ---------------------------------------------------------------------
 create or replace function public.revision_del_censo(p_fecha date default null)
 returns jsonb
 language plpgsql
@@ -612,7 +522,6 @@ begin
   end if;
 
   return jsonb_build_object(
-    -- Los días para el selector (HU-05.1), del más nuevo al más viejo.
     'dias', coalesce((
       select jsonb_agg(d.fecha order by d.fecha desc)
       from (select fecha from public.censos order by fecha desc limit 60) d
@@ -621,7 +530,6 @@ begin
     'censo', case when v_id is null then null
                   else jsonb_build_object('id', v_id, 'fecha', v_fecha) end,
 
-    -- Los candidatos, en el orden de las filas del censo (RN-09).
     'candidatos', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', c.id, 'piso', c.piso, 'cama', c.cama, 'dias', c.dias, 'orden', c.orden,
@@ -629,9 +537,7 @@ begin
         'por_revisar', public.por_revisar(c.estancia_id, v_fecha, c.decision),
         'decision', c.decision, 'decidido_por', pd.nombre, 'decidido_en', c.decidido_en,
         'entrevista_hecha', coalesce(i.candidato_id = c.id and i.estado = 'entrevistado', false),
-        -- HU-10.2 · Salió hace más de 3 días: ya no se cambia (Martín, 2026-11-17).
         'salio_bloqueado', coalesce(i.candidato_id = c.id and i.estado = 'salio' and not public.se_puede_deshacer(i.salio_en), false),
-        -- La decisión que manda y se tomó en OTRO censo: ahí es donde se cambia.
         'otra', case
           when i.id is not null and (c.decision is null or i.candidato_id <> c.id) then
             jsonb_build_object('decision', 'entrevistar', 'por', origen.nombre,
@@ -640,15 +546,11 @@ begin
             jsonb_build_object('decision', despues.decision, 'por', despues.nombre,
                                'en', despues.decidido_en, 'fecha', despues.fecha)
         end,
-        -- HU-07 · El rojo más reciente de esta MISMA estancia en un censo ANTERIOR (RN-04),
-        -- con la fecha de ese censo (Martín, 2026-11-12) y quién lo marcó.
         'rojo_anterior', case when rojo.fecha is not null
           then jsonb_build_object('fecha', rojo.fecha, 'por', rojo.nombre) end,
-        -- HU-06.6 · Quién la está haciendo, si es OTRA persona (RN-13): la misma a quien se le pide el rojo.
         'en_curso', case when i.candidato_id = c.id and i.estado = 'pendiente' then (
                            select nombre from public.perfiles
                            where id = public.otra_persona_en_curso(i.en_curso_por, i.en_curso_desde, i.en_curso_previo_por, i.en_curso_previo_desde, v_yo)) end,
-        -- HU-06.7 · El pedido de rojo que está esperando respuesta, si hay.
         'pedido', case when pedido.id is not null then jsonb_build_object(
           'id', pedido.id, 'vence_en', pedido.vence_en, 'mio', pedido.pedido_por = v_yo,
           'por', (select nombre from public.perfiles where id = pedido.pedido_por),
@@ -691,7 +593,6 @@ begin
       where c.censo_id = v_id
     ), '[]'::jsonb),
 
-    -- HU-05.5 · Los censos ANTERIORES que todavía tienen pacientes por revisar.
     'pendientes', coalesce((
       select jsonb_agg(jsonb_build_object('fecha', t.fecha, 'pendientes', t.n) order by t.fecha desc)
       from (
@@ -709,13 +610,6 @@ $$;
 revoke execute on function public.revision_del_censo(date) from public, anon;
 grant execute on function public.revision_del_censo(date) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 6. Abrir y soltar, con "Abrir igual" (HU-09.9).
--- ---------------------------------------------------------------------
-
--- 6.1 RN-13 · Al abrir una pendiente queda "En curso" a mi nombre. Si OTRA persona la está haciendo,
---     no se le quita sin "Abrir igual" (p_igual); y si se le quita, queda anotado a quién (PYA tanda 10).
 create or replace function public.abrir_entrevista(p_id bigint, p_igual boolean default false)
 returns jsonb
 language plpgsql
@@ -729,11 +623,9 @@ declare
   v_desde timestamptz;
   v_previo_por uuid;
 begin
-  -- Corre con permisos de dueño: esta revisión es la que deja afuera a quien no debe entrar.
   if not (select public.es_cuenta_activa()) then
     raise exception 'La cuenta no está activa' using errcode = '42501';
   end if;
-  -- HU-06.7 · Si su pedido de rojo ya pasó los 3 minutos, pasa primero: entonces ya no hay qué abrir.
   perform public.resolver_pedido_de(p_id);
 
   select estado, en_curso_por, en_curso_desde, en_curso_previo_por into v_estado, v_por, v_desde, v_previo_por
@@ -751,13 +643,10 @@ begin
   end if;
 
   if v_por is distinct from v_yo and public.en_curso_vigente(v_desde) then
-    -- "Abrir igual": mientras el "En curso" de esa persona siga vigente, el rojo se le sigue pidiendo
-    -- a ella y solo ella marca "Salió" (Martín, 2026-11-17).
     update public.entrevistas set en_curso_por = v_yo, en_curso_desde = now(),
       en_curso_previo_por = v_por, en_curso_previo_desde = v_desde
     where id = p_id;
   elsif v_previo_por = v_yo then
-    -- Vuelve quien la tenía antes: ya no se le quitó a nadie.
     update public.entrevistas set en_curso_por = v_yo, en_curso_desde = now(),
       en_curso_previo_por = null, en_curso_previo_desde = null
     where id = p_id;
@@ -770,8 +659,6 @@ $$;
 revoke execute on function public.abrir_entrevista(bigint, boolean) from public, anon;
 grant execute on function public.abrir_entrevista(bigint, boolean) to authenticated;
 
--- 6.2 RN-13 · Al salir del formulario se suelta MI apertura (p_desde). Si otra persona me la quitó
---     con "Abrir igual", también deja de contar que yo la estaba haciendo.
 create or replace function public.soltar_entrevista(p_id bigint, p_desde timestamptz)
 returns jsonb
 language plpgsql
@@ -793,7 +680,6 @@ $$;
 revoke execute on function public.soltar_entrevista(bigint, timestamptz) from public, anon;
 grant execute on function public.soltar_entrevista(bigint, timestamptz) to authenticated;
 
--- 6.3 RN-13 · Al cerrar sesión se suelta todo lo que yo estaba haciendo.
 create or replace function public.soltar_mis_entrevistas()
 returns jsonb
 language plpgsql
@@ -815,10 +701,6 @@ $$;
 revoke execute on function public.soltar_mis_entrevistas() from public, anon;
 grant execute on function public.soltar_mis_entrevistas() to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 7. Guardar y marcar Salió: el pedido vencido de esa entrevista primero, y Salió solo de quien la hace.
--- ---------------------------------------------------------------------
 create or replace function public.guardar_entrevista(p_id bigint, p_datos jsonb)
 returns jsonb
 language plpgsql
@@ -849,7 +731,6 @@ begin
     raise exception 'Datos de la entrevista no válidos' using errcode = '22023';
   end if;
 
-  -- Los datos como quedarían guardados.
   v_edad := (p_datos ->> 'edad')::smallint;
   v_fecha := (p_datos ->> 'fecha_accidente')::date;
   v_hora := nullif(p_datos ->> 'hora_accidente', '')::time;
@@ -861,11 +742,8 @@ begin
   v_placa := nullif(p_datos ->> 'placa', '');
   v_no_sabe := coalesce((p_datos ->> 'placa_no_sabe')::boolean, false);
 
-  -- Si su pedido de rojo ya venció, pasa primero: entonces esta entrevista ya no existe.
   perform public.resolver_pedido_de(p_id);
-  -- Primero el pedido pendiente (si hay) y después la entrevista: el orden de siempre.
   perform 1 from public.pedidos_rojo where entrevista_id = p_id and estado = 'pendiente' for update;
-  -- Se aparta la entrevista: dos guardados a la vez se hacen en fila (CB-17).
   select estado, entrevistado_por, salio_por,
          (edad, fecha_accidente, hora_accidente, lugar, direccion, telefono, tipo_declaracion, relato, placa, placa_no_sabe)
            is not distinct from (v_edad, v_fecha, v_hora, v_lugar, v_direccion, v_telefono, v_tipo, v_relato, v_placa, v_no_sabe)
@@ -873,11 +751,11 @@ begin
   from public.entrevistas where id = p_id
   for update;
   if not found then
-    return jsonb_build_object('resultado', 'no_existe'); -- alguien la pasó a rojo (RN-07)
+    return jsonb_build_object('resultado', 'no_existe');
   end if;
   if v_estado = 'entrevistado' then
     if v_entrevistado_por = v_yo and v_igual then
-      return jsonb_build_object('resultado', 'ok'); -- CB-24: el mismo guardado llegó dos veces
+      return jsonb_build_object('resultado', 'ok');
     end if;
     return jsonb_build_object('resultado', 'ya_entrevistado',
       'por', (select nombre from public.perfiles where id = v_entrevistado_por));
@@ -891,7 +769,6 @@ begin
     raise exception 'La fecha del accidente es posterior a hoy' using errcode = '22023';
   end if;
 
-  -- El guardia pone quién y cuándo (RN-08) y suelta "En curso".
   update public.entrevistas set
     estado = 'entrevistado',
     edad = v_edad,
@@ -905,7 +782,6 @@ begin
     placa = v_placa,
     placa_no_sabe = v_no_sabe
   where id = p_id;
-  -- HU-06.7 · Si alguien había pedido pasarla a rojo, ya no sigue: la entrevista quedó hecha.
   perform public.anular_pedidos(p_id, v_yo, 'guardada');
 
   return jsonb_build_object('resultado', 'ok');
@@ -914,9 +790,6 @@ $$;
 revoke execute on function public.guardar_entrevista(bigint, jsonb) from public, anon;
 grant execute on function public.guardar_entrevista(bigint, jsonb) to authenticated;
 
--- HU-10.1 · Una Pendiente pasa a Salió (el guardia pone quién y cuándo, y suelta "En curso"). Mientras
--- otra persona la está haciendo, solo ella la marca: así nadie se salta su permiso para el rojo
--- (Martín, 2026-11-17).
 create or replace function public.marcar_salio(p_id bigint)
 returns jsonb
 language plpgsql
@@ -953,7 +826,7 @@ begin
   end if;
   if v_estado = 'salio' then
     if v_salio_por = v_yo then
-      return jsonb_build_object('resultado', 'ok'); -- CB-24: el mismo toque llegó dos veces
+      return jsonb_build_object('resultado', 'ok');
     end if;
     return jsonb_build_object('resultado', 'ya_salio',
       'por', (select nombre from public.perfiles where id = v_salio_por));
@@ -972,10 +845,6 @@ $$;
 revoke execute on function public.marcar_salio(bigint) from public, anon;
 grant execute on function public.marcar_salio(bigint) to authenticated;
 
-
--- ---------------------------------------------------------------------
--- 8. La limpieza de las pruebas automáticas: el historial y los pedidos, solo de sus pacientes.
--- ---------------------------------------------------------------------
 create or replace function public.limpiar_pruebas()
 returns void
 language plpgsql
@@ -990,16 +859,12 @@ begin
   from public.perfiles where lower(correo) like 'tst-%@prueba.test';
   if cardinality(pruebas) = 0 then return; end if;
 
-  -- Solo dentro de esta transacción: los guardias dejan borrar entrevistas hechas y el historial.
   perform set_config('entrevistas.limpiando_pruebas', 'si', true);
 
-  -- Primero lo de los pacientes de los censos de las pruebas (RN-14).
   delete from public.historial h
   where h.candidato_id in (select c.id from public.candidatos c join public.censos z on z.id = c.censo_id where z.subido_por = any(pruebas));
   delete from public.pedidos_rojo p
   where p.candidato_id in (select c.id from public.candidatos c join public.censos z on z.id = c.censo_id where z.subido_por = any(pruebas));
-  -- Si una cuenta de prueba dejó algo en un paciente de verdad, no se borra su historial: se avisa
-  -- y no se borra nada (PYA tanda 10).
   if exists (select 1 from public.historial where por = any(pruebas))
      or exists (select 1 from public.pedidos_rojo where pedido_por = any(pruebas) or para = any(pruebas) or respondido_por = any(pruebas)) then
     raise exception 'Las pruebas dejaron historial en pacientes que no son de prueba: no se borró nada' using errcode = 'check_violation';

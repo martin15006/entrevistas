@@ -1,12 +1,7 @@
 'use strict';
 
-// Genera censos INVENTADOS con la misma estructura del censo real (CL-01).
-// Ningún nombre ni cédula sale de un censo de verdad.
-//
-// Uso:  npm run censo-prueba -- [--fecha 2026-11-06] [--filas 47] [--semilla 1]
-//                                [--casos-borde] [--sin-fecha] [--formato xlsx|xls] [--salida ruta]
-// Sin --salida, el archivo queda en datos-prueba/ (que no se sube a GitHub).
-// --formato xls escribe el "XML Spreadsheet 2003" que exporta el sistema de la clínica (enmienda 4).
+// Genera censos inventados con la estructura del real (ninguna cédula ni nombre de verdad).
+// Uso: npm run censo-prueba -- [--fecha 2026-11-06] [--filas 47] [--semilla 1] [--casos-borde] [--sin-fecha] [--formato xlsx|xls] [--salida ruta]
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -51,10 +46,7 @@ function restarDias(fechaIso, dias) {
   return fecha.toISOString().slice(0, 10);
 }
 
-/**
- * Inventa las filas de un censo. Cada fila trae las 12 columnas del censo real
- * (también las que la aplicación debe ignorar, para comprobar que no se guardan).
- */
+/** Cada fila trae las 12 columnas, también las que la app debe ignorar (para comprobar que no se guardan). */
 function inventarFilas({ cantidad = 47, fecha = '2026-11-06', semilla = 1, casosBorde = false } = {}) {
   const azar = crearAzar(semilla);
   const elegir = (lista) => lista[Math.floor(azar() * lista.length)];
@@ -63,13 +55,13 @@ function inventarFilas({ cantidad = 47, fecha = '2026-11-06', semilla = 1, casos
   for (let i = 0; i < cantidad; i += 1) {
     const servicio = SERVICIOS[i % SERVICIOS.length];
     const cama = servicio.camas[Math.floor(i / SERVICIOS.length) % servicio.camas.length];
-    // Uno de cada cuatro pacientes llega con día 0 o 1, como en un día normal.
     const dias = azar() < 0.25 ? Math.floor(azar() * 2) : 2 + Math.floor(azar() * 60);
     const accidente = azar() < 0.7;
     filas.push({
       piso: servicio.piso,
       cama,
-      cedula: String(9900000000 + i + 1), // prefijo 99: cédulas claramente inventadas
+      // Prefijo 99: cédulas claramente inventadas.
+      cedula: String(9900000000 + i + 1),
       nombre: `${elegir(NOMBRES)} ${elegir(APELLIDOS)} ${elegir(APELLIDOS)}`,
       edad: 1 + Math.floor(azar() * 90),
       fechaIngreso: restarDias(fecha, dias),
@@ -86,26 +78,26 @@ function inventarFilas({ cantidad = 47, fecha = '2026-11-06', semilla = 1, casos
   return filas;
 }
 
-/** Filas con los problemas que trae el censo real o que podría traer (CB-04 a CB-08). */
+/** Filas con los problemas que trae (o podría traer) el censo real. */
 function filasDeCasosBorde(fecha) {
   const base = {
     piso: 'Observacion', cama: '5 (Hombre)', edad: 30, admision: 1999000, entidad: 'ASEGURADORA DE PRUEBA SOAT',
     medicos: 'MEDICO DE PRUEBA', siniestro: '999999', consumo: 500000, fechaIngreso: fecha, dias: 0,
   };
   return [
-    { ...base, cama: 'CAMA 13 ', cedula: '99.000.001.01', nombre: 'CAROLINA  PRUEBA   GÓMEZ' }, // CB-08
-    { ...base, cedula: '9900000001', nombre: 'REPETIDA PRUEBA EJEMPLO' }, // CB-05 (repite la primera cédula inventada)
-    { ...base, cedula: '9900000102', nombre: 'SIN DIAS PRUEBA', dias: '' }, // CB-04
-    { ...base, cedula: '', nombre: 'SIN CEDULA PRUEBA' }, // CB-04
-    { ...base, cedula: '9900000103', nombre: 'DIAS TEXTO PRUEBA', dias: '1.0' }, // CB-06
-    { ...base, cedula: '9900000104', nombre: 'DIAS NEGATIVO PRUEBA', dias: -1 }, // CB-06
-    { ...base, cedula: '9900000105', nombre: 'QUIROFANO UNO PRUEBA', piso: 'QUIRÓFANO' }, // CB-07
-    { ...base, cedula: '9900000106', nombre: 'QUIROFANO DOS PRUEBA', piso: '  quirofano ' }, // CB-07
+    { ...base, cama: 'CAMA 13 ', cedula: '99.000.001.01', nombre: 'CAROLINA  PRUEBA   GÓMEZ' },
+    // Repite la primera cédula inventada.
+    { ...base, cedula: '9900000001', nombre: 'REPETIDA PRUEBA EJEMPLO' },
+    { ...base, cedula: '9900000102', nombre: 'SIN DIAS PRUEBA', dias: '' },
+    { ...base, cedula: '', nombre: 'SIN CEDULA PRUEBA' },
+    { ...base, cedula: '9900000103', nombre: 'DIAS TEXTO PRUEBA', dias: '1.0' },
+    { ...base, cedula: '9900000104', nombre: 'DIAS NEGATIVO PRUEBA', dias: -1 },
+    { ...base, cedula: '9900000105', nombre: 'QUIROFANO UNO PRUEBA', piso: 'QUIRÓFANO' },
+    { ...base, cedula: '9900000106', nombre: 'QUIROFANO DOS PRUEBA', piso: '  quirofano ' },
     { ...base, cedula: '9900000107', nombre: 'FECHA EXCEL PRUEBA', fechaIngreso: new Date(`${fecha}T00:00:00Z`) },
   ];
 }
 
-/** Escribe un censo .xlsx con la estructura real y devuelve el archivo en memoria. */
 async function escribirCenso(filas, { fecha = '2026-11-06', sinFecha = false, filaEncabezados = 3 } = {}) {
   const libro = new ExcelJS.Workbook();
   const hoja = libro.addWorksheet('Censo Consolidado');
@@ -130,7 +122,6 @@ async function escribirCenso(filas, { fecha = '2026-11-06', sinFecha = false, fi
 const escaparXml = (texto) => String(texto)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Una celda del XML 2003, con el tipo que pone el sistema (texto, número o fecha). */
 function celdaXml(valor, indice) {
   const atributo = indice ? ` ss:Index="${indice}"` : '';
   if (valor === null || valor === undefined || valor === '') return `<Cell${atributo}/>`;
@@ -140,11 +131,8 @@ function celdaXml(valor, indice) {
 }
 
 /**
- * Escribe el censo como lo exporta el sistema de la clínica: un ".xls" que por dentro es un
- * "XML Spreadsheet 2003" (enmienda 4), con la misma estructura del real: título unido en la
- * fila 1, la fila 2 vacía y los encabezados en la fila 3.
- * saltarVacias: en vez de escribir las celdas vacías, salta a la siguiente con ss:Index
- * (algunos sistemas lo hacen así).
+ * Como lo exporta el sistema: un .xls que por dentro es XML 2003.
+ * saltarVacias: salta las celdas vacías con ss:Index (algunos sistemas lo hacen así).
  */
 function escribirCensoXls(filas, { fecha = '2026-11-06', sinFecha = false, filaEncabezados = 3, saltarVacias = false } = {}) {
   const [anio, mes, dia] = fecha.split('-');

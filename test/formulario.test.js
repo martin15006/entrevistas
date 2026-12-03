@@ -1,9 +1,5 @@
 'use strict';
 
-// HU-09 · Las reglas del formulario (validarEntrevista, lib/reglas.js) y la pantalla armada con lo
-// que devuelve ver_entrevista() (armarFormulario, lib/formulario.js). Sin base ni servidor.
-// Todos los pacientes son inventados (CL-01).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { validarEntrevista, TIPOS_DE_DECLARACION, CAMPOS_DE_LA_ENTREVISTA, soloNumeros, limpiarPlaca, limpiarEscrito } = require('../lib/reglas');
@@ -92,7 +88,8 @@ test('CB-14 · con "No sabe", la placa no se guarda aunque venga escrita', () =>
 });
 
 test('CB-12 · el relato hasta 500, contando un salto de línea como uno (el navegador lo manda como \\r\\n)', () => {
-  const quinientos = `${'a'.repeat(249)}\r\n${'b'.repeat(250)}`; // 500 en la pantalla, 501 si se cuenta el \r
+  // 500 en la pantalla, 501 si se cuenta el \r.
+  const quinientos = `${'a'.repeat(249)}\r\n${'b'.repeat(250)}`;
   const { datos } = validarEntrevista(completa({ relato: quinientos }), HOY);
   assert.equal(Array.from(datos.relato).length, 500);
   assert.equal(validarEntrevista(completa({ relato: 'x'.repeat(501) }), HOY).malo, true);
@@ -107,8 +104,6 @@ test('base · lo que el formulario no puede mandar no lo escribió una persona: 
   }
   assert.equal(validarEntrevista(null, HOY).primero, 'edad', 'sin nada: faltan todos');
 });
-
-// --- armarFormulario ---
 
 const pendiente = (extra = {}) => ({
   id: 1001, estado: 'pendiente', hoy: HOY, piso: 'UCI', cama: 'Cama 3', cedula: '990000003', nombre: 'PACIENTE 3 PRUEBA',
@@ -164,14 +159,11 @@ test('HU-06.7 · el pedido de rojo sale en el formulario solo si es para quien l
   assert.equal(armarFormulario(pendiente({ pedido: { ...pedido, para_mi: false } })).pedido, null, 'el de otra persona, no');
   assert.equal(armarFormulario(pendiente({ pedido: { ...pedido, id: 'x' } })).pedido, null);
   assert.equal(armarFormulario(pendiente()).pedido, null);
-  // HU-10.1 · "Salió" también aquí, con su pregunta.
   assert.deepEqual(mio.salio, {
     href: '/entrevistas/1001/salio', accion: '/entrevistas/1001/salio',
     pregunta: '¿Marcar que PACIENTE 3 PRUEBA salió sin entrevista?', si: 'Sí, salió', no: 'Cancelar',
   });
 });
-
-// --- HU-11 · Corregir (enmienda 9) ---
 
 const hecha = (extra = {}) => pendiente({
   estado: 'entrevistado', version: 4, puede_corregir: true, entrevistado_por: 'BETO PRUEBA', entrevistado_en: '2026-11-12T14:05:00Z',
@@ -196,10 +188,8 @@ test('HU-11.1 · enmienda 9 · pasado el plazo, o si no está hecha, no hay form
   assert.deepEqual([vencida.caso, vencida.mensaje], ['cerrada', 'Ya no se puede corregir.']);
   const sinHacer = armarFormulario(pendiente(), { corregir: true });
   assert.deepEqual([sinHacer.caso, sinHacer.mensaje], ['cerrada', 'Esta entrevista ya no está pendiente.']);
-  // Abierta como para llenarla: cerrada, con el enlace para corregirla mientras se pueda.
   assert.equal(armarFormulario(hecha()).corregirHref, '/entrevistas/1001/corregir');
   assert.equal(armarFormulario(hecha({ puede_corregir: false })).corregirHref, null);
-  // Al llenarla, todo sigue como en HU-09.
   const llenar = armarFormulario(pendiente());
   assert.deepEqual([llenar.modo, llenar.titulo, llenar.boton, llenar.volver, llenar.version, llenar.hecha], ['llenar', 'Entrevista', 'Guardar entrevista', '/entrevistas', null, null]);
 });

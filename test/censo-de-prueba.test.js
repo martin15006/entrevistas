@@ -16,7 +16,7 @@ test('base · el censo inventado tiene la estructura del censo real', async () =
   const hoja = libro.worksheets[0];
   assert.equal(hoja.getCell('A1').value, 'Censo Consolidado de Camas - Generado el: 06/11/2026');
   assert.deepEqual(hoja.getRow(3).values.slice(1), ENCABEZADOS);
-  assert.equal(hoja.rowCount, 8); // título, fila vacía, encabezados y 5 pacientes
+  assert.equal(hoja.rowCount, 8);
 });
 
 test('base · CL-01 · las cédulas inventadas empiezan por 99 y los apellidos son de prueba', () => {

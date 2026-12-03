@@ -1,19 +1,8 @@
 'use strict';
 
-// Deja una SESIÓN de prueba lista para cargarla en la ventana del navegador (navegador-visible),
-// sin que nadie escriba una contraseña en la pantalla (regla de Martín).
-//
-// Uso (con el servidor encendido):
-//   node --env-file=.env scripts/sesion-de-prueba.js <admin|usuario> <archivo-de-sesion.json> [http://localhost:3000]
-//
-// - Las cuentas son de Claude, para probar: claude-admin@prueba.test y claude-usuario@prueba.test.
-//   Si no existen, se crean (perfil activo, con su rol).
-// - Sus contraseñas son al azar y viven SOLO en .env.pruebas (que git ignora). Nunca se muestran.
-// - Se entra con el login de verdad de la app (POST /login) y las cookies que devuelve se
-//   guardan en el archivo de sesión, en el formato que carga agent-browser (state load).
-//   Ese archivo tiene la sesión: va en la carpeta temporal y se borra al terminar la prueba.
-// - No usan el prefijo "tst-": las pruebas automáticas no las borran. Se borran en la limpieza
-//   final de la base (OB-48).
+// Deja una sesión de prueba lista para cargar en el navegador, sin escribir contraseñas en la pantalla.
+// Uso (con el servidor encendido): node --env-file=.env scripts/sesion-de-prueba.js <admin|usuario> <archivo.json> [url]
+// Las contraseñas son al azar y viven solo en .env.pruebas. El archivo de sesión se borra al terminar.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,12 +15,10 @@ const CUENTAS = {
   usuario: { correo: 'claude-usuario@prueba.test', nombre: 'CLAUDE USUARIO PRUEBA', rol: 'usuario', variable: 'CLAUDE_USUARIO_CONTRASENA' },
 };
 
-/** ¿El .env dice que esta es la base de DESARROLLO? (y no es producción) */
 function esDesarrollo(env) {
   return String(env.ENTORNO ?? '').trim() === 'desarrollo' && String(env.NODE_ENV ?? '').trim() !== 'production';
 }
 
-/** Lee .env.pruebas como { NOMBRE: valor }. */
 function leerClaves(archivo = ARCHIVO_CLAVES) {
   if (!fs.existsSync(archivo)) return {};
   const claves = {};
@@ -52,14 +39,12 @@ function guardarClaves(claves, archivo = ARCHIVO_CLAVES) {
   fs.writeFileSync(archivo, texto, { mode: 0o600 });
 }
 
-/** Busca la cuenta por correo en Supabase Auth (son pocas cuentas: alcanza con una página). */
 async function buscarUsuario(admin, correo) {
   const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
   if (error) throw new Error(`No pude leer las cuentas (${error.code ?? error.status})`);
   return data.users.find((u) => u.email === correo) ?? null;
 }
 
-/** ¿Esta contraseña abre esta cuenta? (con un cliente de un solo uso, que después se cierra) */
 async function contrasenaFunciona(correo, contrasena) {
   const desechable = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -69,13 +54,7 @@ async function contrasenaFunciona(correo, contrasena) {
   return !error;
 }
 
-/**
- * Deja la cuenta lista: existe, es LA QUE CREÓ este script, su contraseña es la de .env.pruebas
- * y su perfil está activo con su rol.
- * PYA tanda 4: el script nunca le da el rol a una cuenta que no puede demostrar que es suya.
- * La prueba es el id guardado en .env.pruebas, o entrar con la contraseña al azar que el script
- * generó (alguien que hubiera creado antes una cuenta con ese correo no la conoce).
- */
+/** Nunca le da el rol a una cuenta que no puede demostrar que es suya (por el id guardado o por la contraseña al azar). */
 async function prepararCuenta(admin, cuenta, { archivoClaves = ARCHIVO_CLAVES } = {}) {
   const claves = leerClaves(archivoClaves);
   const variableId = cuenta.variable.replace('_CONTRASENA', '_ID');
@@ -92,7 +71,6 @@ async function prepararCuenta(admin, cuenta, { archivoClaves = ARCHIVO_CLAVES } 
       throw new Error(`La cuenta ${cuenta.correo} no es la que creó este script: no la toco. Revísala en Supabase.`);
     }
     if (!contrasena) {
-      // Es nuestra (por su id) pero se perdió su contraseña: se le pone una nueva.
       contrasena = crypto.randomBytes(24).toString('base64url');
       const { error } = await admin.auth.admin.updateUserById(usuario.id, { password: contrasena });
       if (error) throw new Error(`No se pudo renovar la contraseña (${error.code ?? error.status})`);
@@ -110,7 +88,6 @@ async function prepararCuenta(admin, cuenta, { archivoClaves = ARCHIVO_CLAVES } 
   return contrasena;
 }
 
-/** Las líneas Set-Cookie de una respuesta, en el formato de sesión de agent-browser (Playwright). */
 function cookiesParaElNavegador(lineas, { dominio, ahoraSegundos = Math.floor(Date.now() / 1000) }) {
   const cookies = new Map();
   for (const linea of lineas) {
@@ -121,7 +98,7 @@ function cookiesParaElNavegador(lineas, { dominio, ahoraSegundos = Math.floor(Da
     const atributo = (clave) => atributos.find((a) => a.toLowerCase().startsWith(`${clave}=`))?.split('=')[1];
     const maxAge = atributo('max-age');
     if (valor === '' || maxAge === '0') {
-      cookies.delete(nombre); // la app la borró
+      cookies.delete(nombre);
       continue;
     }
     cookies.set(nombre, {
@@ -138,9 +115,8 @@ function cookiesParaElNavegador(lineas, { dominio, ahoraSegundos = Math.floor(Da
   return [...cookies.values()];
 }
 
-/** Entra con el login de verdad y devuelve las cookies de la sesión. */
 async function entrar(base, correo, contrasena) {
-  const tarro = new Map(); // nombre → "nombre=valor", lo que el navegador mandaría
+  const tarro = new Map();
   const todas = [];
   const recordar = (respuesta) => {
     for (const linea of respuesta.headers.getSetCookie()) {
@@ -179,7 +155,7 @@ async function principal() {
   if (!['localhost', '127.0.0.1'].includes(destino.hostname)) {
     throw new Error('Solo para el servidor de desarrollo de este PC (localhost).');
   }
-  // Solo en la base de desarrollo (PYA tanda 4): nunca crear cuentas de prueba en la de la clínica.
+  // Solo en la base de desarrollo: nunca crear cuentas de prueba en la de la clínica.
   if (!esDesarrollo(process.env)) {
     throw new Error('Solo con ENTORNO=desarrollo en el .env (nunca en la base de la clínica).');
   }

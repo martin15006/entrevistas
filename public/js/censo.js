@@ -1,10 +1,5 @@
 'use strict';
 
-// HU-04 · Pantalla "Subir censo": Leer censo → resumen → Confirmar o Cancelar.
-// - El archivo se manda al servidor tal cual; el servidor lo lee en memoria y no lo guarda (CL-02).
-// - "Confirmar" vuelve a mandar el MISMO archivo; mientras se ve el resumen no se puede cambiar.
-// - Todo el texto se pone con textContent, nunca como HTML (CL-05).
-
 (() => {
   const pagina = document.getElementById('subir-censo');
   if (!pagina) return;
@@ -30,8 +25,10 @@
   const confirmar = elemento('confirmar');
   const cancelar = elemento('cancelar');
 
-  let ocupado = false; // CB-24: un toque doble no manda dos veces
-  let pedidoDeResumen = 0; // si llegan dos resúmenes, solo se pinta el más reciente
+  // Un toque doble no manda dos veces.
+  let ocupado = false;
+  // Si llegan dos resúmenes, solo se pinta el más reciente.
+  let pedidoDeResumen = 0;
   let esperaDeFecha = null;
 
   function mostrarAviso(texto) {
@@ -41,16 +38,14 @@
 
   function ocupar(si) {
     ocupado = si;
-    // La fecha NO se bloquea: al teclearla, cada parte completa (día, mes, año) avisa un
-    // cambio, y bloquearla en medio hacía perder las teclas siguientes (tanda 4, en la ventana).
+    // La fecha no se bloquea: al teclearla, bloquearla en medio hacía perder las teclas siguientes.
     for (const boton of [leer, confirmar, cancelar]) boton.disabled = si;
     pagina.setAttribute('aria-busy', si ? 'true' : 'false');
   }
 
-  /** Manda el archivo elegido a una ruta del servidor y devuelve su respuesta (JSON). */
   async function enviar(ruta) {
     const parametros = new URLSearchParams();
-    if (fecha.value) parametros.set('fecha', fecha.value); // solo se usa si el archivo no trae fecha
+    if (fecha.value) parametros.set('fecha', fecha.value);
     let respuesta;
     try {
       respuesta = await fetch(`${ruta}?${parametros.toString()}`, {
@@ -67,7 +62,6 @@
       throw new Error(mensajes.conexion);
     }
     if (respuesta.status === 401) {
-      // La sesión se cerró: al login (el archivo se vuelve a elegir después de entrar).
       window.location.assign('/login');
       return new Promise(() => {});
     }
@@ -88,14 +82,13 @@
       item.textContent = texto;
       return item;
     }));
-    elegirFecha.hidden = !datos.sinFecha; // HU-04.5
+    elegirFecha.hidden = !datos.sinFecha;
     resumen.hidden = false;
   }
 
-  /** Vuelve todo al principio, sin mandar nada (HU-04.2: "Cancelar" no guarda). */
   function volverAEmpezar() {
     clearTimeout(esperaDeFecha);
-    pedidoDeResumen += 1; // un resumen que venga en camino ya no se pinta
+    pedidoDeResumen += 1;
     resumen.hidden = true;
     linea.textContent = '';
     avisos.replaceChildren();
@@ -115,14 +108,15 @@
       mostrarAviso(mensajes.sinArchivo);
       return;
     }
-    if (elegido.size > tamanoMaximo) { // HU-04.6, sin mandar un archivo enorme
+    if (elegido.size > tamanoMaximo) {
       mostrarAviso(mensajes.grande);
       return;
     }
     ocupar(true);
     try {
       pintarResumen(await enviar('/censo/leer'));
-      archivo.disabled = true; // lo que se confirma es lo que se vio en el resumen
+      // Lo que se confirma es lo que se vio en el resumen.
+      archivo.disabled = true;
       leer.hidden = true;
       confirmar.focus();
     } catch (error) {
@@ -137,8 +131,6 @@
     leerCenso();
   });
 
-  // HU-04.5 y 04.7: al cambiar la fecha elegida, el resumen se vuelve a pedir (por si ya
-  // hay un censo de ese día), 400 ms después de la última tecla.
   async function releerConLaFecha() {
     pedidoDeResumen += 1;
     const este = pedidoDeResumen;
@@ -161,14 +153,13 @@
 
   confirmar.addEventListener('click', async () => {
     if (ocupado) return;
-    clearTimeout(esperaDeFecha); // se guarda con la fecha que se ve en el campo
-    pedidoDeResumen += 1; // un resumen que venga en camino ya no se pinta
+    clearTimeout(esperaDeFecha);
+    pedidoDeResumen += 1;
     mostrarAviso('');
     ocupar(true);
     try {
       const datos = await enviar('/censo/guardar');
-      // Solo se va a una página de este mismo sitio: se arma la dirección completa y se compara
-      // el origen (una expresión regular se podía engañar con "/\otro-sitio", PYA tanda 4).
+      // Solo se va a una página de este sitio: se compara el origen completo (una expresión regular se podía engañar).
       let destino = '/censo';
       try {
         const url = new URL(String(datos.redirigir), window.location.origin);
