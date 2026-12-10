@@ -158,7 +158,7 @@ test('HU-02.3 · HU-02.9 · enmienda 13: la contraseña temporal trae "Generar";
       const sinJs = await luis.get(pagina);
       assert.equal(sinJs.estado, 200, pagina);
       assert.ok(sinJs.texto.includes('name="contrasena"'), pagina);
-      assert.ok(!sinJs.texto.includes('Generar') && !sinJs.texto.includes('<script'), `${pagina} no trae "Generar"`);
+      assert.ok(!sinJs.texto.includes('Generar') && !sinJs.texto.includes('/js/contrasena-al-azar.js'), `${pagina} no trae "Generar"`);
     }
   });
 });
@@ -206,7 +206,8 @@ test('HU-02.2 · toda acción pide "Escribe tu contraseña para confirmar": en e
       const t = (await luis.get(`/usuarios/${tipo}`)).texto;
       assert.ok(t.includes('<span class="campo__nombre">Escribe tu contraseña para confirmar</span>'), tipo);
       assert.ok(t.includes(`<button type="submit" class="boton">${boton}</button>`), tipo);
-      assert.ok(!t.includes('<script'), `${tipo}: la página sin JavaScript no lo necesita`);
+      // Sin el modal: solo el script que está en todas las páginas (un-envio.js, por "Cerrar sesión").
+      assert.ok(!t.includes('/js/usuarios.js') && !t.includes('/js/contrasena-al-azar.js'), `${tipo}: la página sin JavaScript no lo necesita`);
     }
     assert.ok((await luis.get('/usuarios/nueva')).texto.includes('<h1 id="titulo-cuenta-accion">Crear cuenta</h1>'));
   });

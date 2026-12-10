@@ -31,6 +31,45 @@ async function entrar(nav, correo, contrasena) {
   return nav.post('/login', { correo, contrasena });
 }
 
+test('HU-01.1 · HU-01.5 · "Entrar" y "Cerrar sesión" van marcados para mandarse una sola vez, y el script está en todas las páginas', async () => {
+  const { app } = preparar();
+  await conServidor(app, async (base) => {
+    const nav = crearNavegador(base);
+    const login = (await nav.get('/login')).texto;
+    assert.ok(login.includes('<form class="formulario" method="post" action="/login" novalidate data-un-envio>'));
+    assert.ok(login.includes('<script src="/js/un-envio.js" defer></script>'));
+    await nav.post('/login', { correo: 'ana@prueba.test', contrasena: 'clave-ana-123' });
+    const pagina = (await nav.get('/entrevistas')).texto;
+    assert.ok(pagina.includes('<form method="post" action="/salir" data-un-envio>'));
+    assert.ok(pagina.includes('<script src="/js/un-envio.js" defer></script>'));
+  });
+});
+
+test('HU-01.5 · si la sesión ya se cerró (un segundo clic en "Cerrar sesión"), igual sale y no lo anota como error; otro error sí', async () => {
+  const { crearDatos } = require('../lib/datos');
+  for (const [codigo, seAnota] of [['42501', false], ['XX000', true]]) {
+    const falso = crearSupabaseFalso(cuentas());
+    const error = Object.assign(new Error('falla al soltar'), { code: codigo });
+    const fabricaDeDatos = (cliente) => ({ ...crearDatos(cliente), soltarMisEntrevistas: async () => { throw error; } });
+    const app = crearApp(CONFIG, { clientes: falso.clientes, fabricaDeDatos, reloj: () => 1_000_000_000_000 });
+    const anotados = [];
+    const original = console.error;
+    console.error = (texto) => anotados.push(String(texto));
+    try {
+      await conServidor(app, async (base) => {
+        const nav = crearNavegador(base);
+        await entrar(nav, 'ana@prueba.test', 'clave-ana-123');
+        await nav.get('/entrevistas');
+        const salir = await nav.post('/salir');
+        assert.deepEqual([salir.estado, salir.ubicacion], [303, '/login'], codigo);
+      });
+    } finally {
+      console.error = original;
+    }
+    assert.equal(anotados.some((texto) => texto.includes(`POST /salir · soltar: ${codigo}`)), seAnota, codigo);
+  }
+});
+
 test('HU-01.1 · sin sesión, las páginas del sistema llevan a "Iniciar sesión"', async () => {
   const { app } = preparar();
   await conServidor(app, async (base) => {
@@ -56,7 +95,8 @@ test('HU-01.2 · con el correo y la contraseña correctos se entra a "Entrevista
     assert.equal(respuesta.ubicacion, '/entrevistas');
     const pagina = await nav.get('/entrevistas');
     assert.equal(pagina.estado, 200);
-    assert.ok(pagina.texto.includes('Hola, ANA PRUEBA.'));
+    // El nombre va en el menú, junto a "Cerrar sesión" (Martín quitó el saludo de la página el 2026-12-10).
+    assert.ok(pagina.texto.includes('<p class="barra__usuario">ANA PRUEBA</p>'));
     assert.ok(pagina.texto.includes('Cerrar sesión'));
   });
 });

@@ -6,7 +6,7 @@
         <p class="aviso aviso--error" role="alert"><%= locals.mensaje %></p>
       <% } %>
 
-      <form class="formulario" method="post" action="/login" novalidate>
+      <form class="formulario" method="post" action="/login" novalidate data-un-envio>
         <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
 
         <label class="campo">

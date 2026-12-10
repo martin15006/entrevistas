@@ -34,6 +34,10 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
     hoyDeLaBase: null,
     pedidos: new Map(),
     siguientePedido: 501,
+    // Los candidatos sin censo (entrevistas nuevas): como un censo sin id ni fecha, que Revisión no recorre.
+    sinCenso: { id: null, fecha: null, candidatos: new Map() },
+    nuevas: [],
+    historial: [],
   };
 
   function anularPedidos(entrevistaId, motivo) {
@@ -67,7 +71,7 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
   const pedidoPendiente = (entrevistaId) => [...base.pedidos.values()].find((p) => p.entrevistaId === entrevistaId && p.estado === 'pendiente') ?? null;
   const vence = (p) => new Date(p.venceEn).toISOString();
 
-  const todos = () => [...base.censos.values()]
+  const todos = () => [...base.censos.values(), base.sinCenso]
     .flatMap((censo) => [...censo.candidatos.values()].map((candidato) => ({ censo, candidato })));
   const buscar = (id) => todos().find(({ candidato }) => candidato.id === id) ?? null;
 
@@ -217,7 +221,7 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         const todas = [...base.entrevistas.values()].map((e) => ({ e, ...buscar(e.candidatoId) }))
           .sort((a, b) => (a.censo.fecha === b.censo.fecha ? a.candidato.orden - b.candidato.orden : (a.censo.fecha < b.censo.fecha ? -1 : 1)));
         const comun = ({ e, candidato: c, censo: z }) => ({
-          id: e.id, piso: c.piso, cama: c.cama, cedula: c.cedula, nombre: c.nombre, censo_fecha: z.fecha,
+          id: e.id, piso: c.piso, cama: c.cama, cedula: c.cedula, nombre: c.nombre, censo_fecha: z.fecha, sin_censo: z.id === null,
         });
         const hechos = new Set([hoy]);
         for (const { e } of todas) {
@@ -255,7 +259,7 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         const pedido = pedidoPendiente(e.id);
         return {
           id: e.id, estado: e.estado, hoy: hoyBogota(new Date(reloj())), version: e.version ?? 1,
-          piso: c.piso, cama: c.cama, cedula: c.cedula, nombre: c.nombre, censo_fecha: z.fecha,
+          piso: c.piso, cama: c.cama, cedula: c.cedula, nombre: c.nombre, censo_fecha: z.fecha, sin_censo: z.id === null,
           ...VACIA, ...(e.datos ?? {}),
           en_curso_por: await enCursoDeOtro(e, quien),
           puede_deshacer: e.estado === 'salio' && sePuedeDeshacer(e.salioEn),
@@ -277,10 +281,12 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
         const todas = [...base.entrevistas.values()].map((e) => ({ e, ...buscar(e.candidatoId) }))
           .filter(({ candidato: c }) => (largo(cedula) >= 1 && String(c.cedula).startsWith(cedula))
             || String(c.nombre_busqueda ?? '').includes(nombre))
-          .sort((a, b) => (a.censo.fecha === b.censo.fecha ? b.e.id - a.e.id : (a.censo.fecha < b.censo.fecha ? 1 : -1)));
+          // Como coalesce(z.fecha, e.fecha_ingreso): una sin censo cuenta desde el día en que se hizo.
+          .map((x) => ({ ...x, fecha: x.censo.fecha ?? x.candidato.fecha_ingreso }))
+          .sort((a, b) => (a.fecha === b.fecha ? b.e.id - a.e.id : (a.fecha < b.fecha ? 1 : -1)));
         return {
           filas: todas.slice(0, 50).map(({ e, candidato: c, censo: z }) => ({
-            id: e.id, estado: e.estado, nombre: c.nombre, cedula: c.cedula, censo_fecha: z.fecha,
+            id: e.id, estado: e.estado, nombre: c.nombre, cedula: c.cedula, censo_fecha: z.fecha, sin_censo: z.id === null,
             // Como coalesce(piso_actual, piso) en la base.
             piso: e.pisoActual ?? c.piso, cama: e.camaActual ?? c.cama,
           })),
@@ -455,6 +461,65 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
           corregidoPor: await yo(), corregidoEn: new Date(reloj()).toISOString(),
         });
         return { resultado: 'ok', dia };
+      },
+
+      // Como guardar_entrevista_sin_censo: el paciente, su candidato sin censo en verde y la entrevista ya hecha.
+      async guardarEntrevistaSinCenso(paciente, datosDeLaEntrevista) {
+        base.nuevas.push({ paciente: structuredClone(paciente), datos: structuredClone(datosDeLaEntrevista) });
+        resolver();
+        const quien = await yo();
+        const pendiente = [...base.entrevistas.values()]
+          .find((e) => e.estado === 'pendiente' && buscar(e.candidatoId)?.candidato.cedula === paciente.cedula);
+        if (pendiente) return { resultado: 'pendiente', id: pendiente.id };
+        const hoy = base.hoyDeLaBase ?? hoyBogota(new Date(reloj()));
+        const clave = `${paciente.cedula}|${hoy}`;
+        if (base.entrevistas.has(clave)) return { resultado: 'ya_tiene', id: base.entrevistas.get(clave).id };
+        if (datosDeLaEntrevista.fecha_accidente > hoy) throw Object.assign(new Error('fecha posterior a hoy'), { code: '22023' });
+        const ahora = new Date(reloj()).toISOString();
+        const candidato = {
+          cedula: paciente.cedula, fecha_ingreso: hoy, nombre: paciente.nombre, nombre_busqueda: paciente.nombre_busqueda,
+          piso: paciente.piso, cama: paciente.cama, dias: 0, orden: 1,
+          id: base.siguienteCandidato++, clave, decision: 'entrevistar', decidido_por: quien, decidido_en: ahora,
+        };
+        base.sinCenso.candidatos.set(clave, candidato);
+        const e = {
+          id: base.siguienteEntrevista++, candidatoId: candidato.id, estado: 'entrevistado', datos: structuredClone(datosDeLaEntrevista),
+          version: 2, creadoPor: quien, entrevistadoPor: quien, entrevistadoEn: ahora,
+        };
+        base.entrevistas.set(clave, e);
+        base.historial.push({ accion: 'verde', por: quien, en: ahora, candidatoId: candidato.id });
+        base.historial.push({ accion: 'sin_censo', por: quien, en: ahora, candidatoId: candidato.id, entrevistaId: e.id });
+        return { resultado: 'ok', id: e.id };
+      },
+
+      async corregirEntrevistaSinCenso(id, paciente, datosDeLaEntrevista, version) {
+        const encontrada = entrevistaPorId(id);
+        if (!encontrada) return { resultado: 'no_existe' };
+        const { e, censo: z, candidato: c } = encontrada;
+        if (z.id !== null) throw Object.assign(new Error('Esta entrevista es de un censo'), { code: '42501' });
+        if (e.estado !== 'entrevistado') return { resultado: 'no_entrevistado' };
+        const campos = [
+          ['servicio', c.piso !== paciente.piso], ['cama', c.cama !== paciente.cama],
+          ['nombre', c.nombre !== paciente.nombre], ['cedula', c.cedula !== paciente.cedula],
+        ].filter(([, cambio]) => cambio).map(([campo]) => campo);
+        if (campos.length === 0) return this.corregirEntrevista(id, datosDeLaEntrevista, version);
+        if (!sePuedeCorregir(e.entrevistadoEn)) return { resultado: 'vencido' };
+        if ((e.version ?? 1) !== version) return { resultado: 'ya_corregida', por: await nombreDe(e.corregidoPor ?? e.entrevistadoPor) };
+        const claveNueva = `${paciente.cedula}|${c.fecha_ingreso}`;
+        if (claveNueva !== c.clave && todos().some(({ candidato }) => candidato.clave === claveNueva)) return { resultado: 'cedula_en_uso' };
+        const resultado = await this.corregirEntrevista(id, datosDeLaEntrevista, version);
+        if (resultado.resultado !== 'ok') return resultado;
+        base.sinCenso.candidatos.delete(c.clave);
+        base.entrevistas.delete(c.clave);
+        Object.assign(c, {
+          piso: paciente.piso, cama: paciente.cama, nombre: paciente.nombre, nombre_busqueda: paciente.nombre_busqueda,
+          cedula: paciente.cedula, clave: claveNueva,
+        });
+        base.sinCenso.candidatos.set(claveNueva, c);
+        base.entrevistas.set(claveNueva, e);
+        e.version = (e.version ?? 1) + 1;
+        base.historial.push({ accion: 'corregir', por: await yo(), candidatoId: c.id, entrevistaId: id, campos });
+        return resultado;
       },
 
       async decidirCandidato(id, decision, desde, desdeEn, pedir = false) {

@@ -1,5 +1,6 @@
-<%# Solo archivos propios de /js: nunca código en línea, por la CSP. %>
+<%# Solo archivos propios de /js: nunca código en línea, por la CSP. un-envio.js va en todas: "Cerrar sesión" está en el menú de todas. %>
   </main>
+  <script src="/js/un-envio.js" defer></script>
   <% for (const script of (locals.scripts || [])) { %>
     <script src="<%= script %>" defer></script>
   <% } %>

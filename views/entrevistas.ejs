@@ -1,8 +1,11 @@
 <% const v = locals.vista; -%>
 <%- include('partes/arriba', { titulo: 'Entrevistas', pagina: 'entrevistas', estilos: ['entrevistas'] }) %>
     <section class="entrevistas caja" aria-labelledby="titulo-entrevistas">
-      <h1 id="titulo-entrevistas">Entrevistas</h1>
-      <p class="entrevistas__saludo">Hola, <%= locals.cuenta && locals.cuenta.nombre %>.</p>
+      <div class="entrevistas__cabecera">
+        <h1 id="titulo-entrevistas">Entrevistas</h1>
+        <%# Para un paciente que no salió en el censo. %>
+        <a class="boton boton--secundario" href="/entrevistas/nueva">Nueva entrevista</a>
+      </div>
 
       <% if (v.exito) { %>
         <p class="aviso aviso--exito" role="status" data-flotante><%= v.exito %></p>

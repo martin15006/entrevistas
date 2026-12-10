@@ -236,6 +236,55 @@ test('CL-02 · enmienda 19 · el 18 guarda la entidad (hasta 120) y nada más de
   assert.doesNotMatch(SQL18_SIN_COMENTARIOS.toLowerCase(), /medico|siniestro|consumo|admision/);
 });
 
+const SQL19 = leer('database', '19-entrevista-sin-censo.sql');
+const SQL19_SIN_COMENTARIOS = SQL19.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
+const funcion19 = (nombre) => new RegExp(`create or replace function public\\.${nombre}\\([\\s\\S]*?\\n\\$\\$;`).exec(SQL19_SIN_COMENTARIOS)?.[0] ?? '';
+
+test('CL-03 · HU-16 · las dos puertas de la entrevista sin censo: dueño, pero solo para cuentas activas, y el visitante no entra', () => {
+  for (const [nombre, argumentos] of [['guardar_entrevista_sin_censo', 'jsonb, jsonb'], ['corregir_entrevista_sin_censo', 'bigint, jsonb, jsonb, integer']]) {
+    const cuerpo = funcion19(nombre);
+    assert.match(cuerpo, /security definer\s+set search_path = ''/, nombre);
+    assert.match(cuerpo, /if not \(select public\.es_cuenta_activa\(\)\) then\s+raise exception/, `${nombre}: la cuenta activa primero`);
+    assert.ok(SQL19.includes(`revoke execute on function public.${nombre}(${argumentos}) from public, anon;`), nombre);
+    assert.ok(SQL19.includes(`grant execute on function public.${nombre}(${argumentos}) to authenticated;`), nombre);
+  }
+});
+
+test('HU-16.2 · HU-16.4 · HU-16.7 · guardar sin censo: rechaza la cédula con pendiente, el candidato queda sin censo y en verde, y el historial lo anota', () => {
+  const cuerpo = funcion19('guardar_entrevista_sin_censo');
+  assert.match(cuerpo, /where e\.cedula = v_cedula and i\.estado = 'pendiente'[\s\S]*?return jsonb_build_object\('resultado', 'pendiente', 'id', v_otra\)/);
+  assert.match(cuerpo, /pg_advisory_xact_lock\(hashtext\('entrevista sin censo ' \|\| v_cedula\)\)/, 'dos a la vez de la misma cédula, en fila');
+  assert.match(cuerpo, /insert into public\.candidatos \(censo_id, estancia_id, piso, cama, dias, orden\)\s+values \(null, v_estancia, v_piso, v_cama, 0, 1\)/);
+  assert.match(cuerpo, /update public\.candidatos set decision = 'entrevistar' where id = v_candidato;/);
+  assert.match(cuerpo, /v_resultado := public\.guardar_entrevista\(v_entrevista, p_datos\);/, 'las mismas reglas de siempre para la entrevista');
+  assert.match(cuerpo, /values \('sin_censo', \(select auth\.uid\(\)\), v_candidato, v_entrevista\)/);
+  assert.match(SQL19_SIN_COMENTARIOS, /alter table public\.candidatos alter column censo_id drop not null;/);
+  assert.match(SQL19_SIN_COMENTARIOS, /'corregir', 'sin_censo'\)\);/);
+});
+
+test('HU-16.5 · los 4 datos del paciente solo se corrigen en una sin censo, con el plazo, la versión y el historial', () => {
+  const cuerpo = funcion19('corregir_entrevista_sin_censo');
+  assert.match(cuerpo, /if v_censo is not null then\s+raise exception/, 'una de un censo no');
+  assert.match(cuerpo, /if not public\.se_puede_corregir\(v_entrevistado_en\) then\s+return jsonb_build_object\('resultado', 'vencido'\)/);
+  assert.match(cuerpo, /if v_version is distinct from p_version then\s+return jsonb_build_object\('resultado', 'ya_corregida'/);
+  assert.match(cuerpo, /return jsonb_build_object\('resultado', 'cedula_en_uso'\)/);
+  assert.match(cuerpo, /perform set_config\('entrevistas\.corrigiendo_paciente', 'si', true\);[\s\S]*?perform set_config\('entrevistas\.corrigiendo_paciente', '', true\);/);
+  assert.match(cuerpo, /values \('corregir', \(select auth\.uid\(\)\), now\(\), v_candidato, p_id, jsonb_build_object\('campos', v_campos\)\)/);
+  // Los guardias se abren solo con esa marca, y en el candidato solo si no tiene censo.
+  assert.match(funcion19('proteger_estancia'), /if coalesce\(current_setting\('entrevistas\.corrigiendo_paciente', true\), ''\) = 'si' then\s+new\.fecha_ingreso := old\.fecha_ingreso;/);
+  assert.match(funcion19('proteger_candidato'), /if not \(old\.censo_id is null and coalesce\(current_setting\('entrevistas\.corrigiendo_paciente', true\), ''\) = 'si'\) then\s+new\.piso := old\.piso;\s+new\.cama := old\.cama;/);
+});
+
+test('HU-16.5 · las tres que leen traen también las sin censo (left join) y lo dicen; limpiar_pruebas también las borra', () => {
+  for (const nombre of ['entrevistas_del_dia', 'ver_entrevista', 'buscar_entrevistas']) {
+    const cuerpo = funcion19(nombre);
+    assert.doesNotMatch(cuerpo, /\n\s*join public\.censos z/, `${nombre}: sin join obligatorio al censo`);
+    assert.match(cuerpo, /left join public\.censos z on z\.id = c\.censo_id/, nombre);
+    assert.match(cuerpo, /'sin_censo', (c\.censo_id is null|r\.sin_censo)/, nombre);
+  }
+  assert.match(funcion19('limpiar_pruebas'), /or \(c\.censo_id is null and c\.decidido_por = any\(pruebas\)\)/);
+});
+
 const SQL06 = leer('database', '06-revision.sql');
 const SQL06_SIN_COMENTARIOS = SQL06.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
 const FUNCIONES_06 = { por_revisar: 'bigint, date, text', revision_del_censo: 'date', decidir_candidato: 'bigint, text, text' };

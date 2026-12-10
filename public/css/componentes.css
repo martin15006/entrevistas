@@ -176,6 +176,18 @@
 /* Solo con mouse: en el celular el hover se queda pegado después de tocar. */
 @media (hover: hover) {
 
+  /* Los botones de color (verde, rojo, el del acento) se oscurecen un poco; uno deshabilitado no cambia. */
+  .boton:not(:disabled):hover {
+    filter: brightness(0.9);
+  }
+
+  /* El secundario es blanco: toma el fondo gris y el borde del acento. */
+  .boton--secundario:not(:disabled):hover {
+    border-color: var(--acento);
+    background-color: var(--fondo);
+    filter: none;
+  }
+
   .navegacion a:not([aria-current="page"]):hover
   {
     background-color: var(--acento);
@@ -254,8 +266,10 @@
     padding: 2rem 1.5rem;
   }
 
+  /* Al centro de la parte de la página, no de toda la pantalla: así queda sobre la caja del módulo. */
   .con-menu .aviso--flotante {
-    left: calc(var(--ancho-menu) + var(--espacio));
+    left: calc(var(--ancho-menu) + (100% - var(--ancho-menu)) / 2);
+    max-width: min(32rem, calc(100% - var(--ancho-menu) - 2 * var(--espacio)));
   }
 }
 
@@ -302,6 +316,7 @@
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, filter 150ms ease-out;
 }
 
 .boton--secundario {
@@ -398,15 +413,17 @@
   background: var(--peligro);
 }
 
-/* Arriba de la pantalla, encima de todo: se ve sin importar dónde esté la página. */
+/* Arriba al centro, encima de todo, y del ancho de su texto: left 50 % lo pone en la mitad y translateX(-50 %) lo devuelve la mitad de su propio ancho. */
 .aviso--flotante {
   position: fixed;
   top: calc(var(--espacio) + env(safe-area-inset-top, 0px));
-  right: var(--espacio);
-  left: var(--espacio);
+  left: 50%;
   z-index: 10;
-  max-width: 46rem;
-  margin: 0 auto;
+  width: max-content;
+  max-width: min(32rem, calc(100% - 2 * var(--espacio)));
+  margin: 0;
+  text-align: center;
+  transform: translateX(-50%);
   box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
 }
 

@@ -144,6 +144,20 @@ async function principal() {
   if (sinEntidad) mal(`candidatos.entidad: no la encontré (${sinEntidad.code ?? sinEntidad.status}). ¿Se pegó database/18-entidad-y-placa.sql?`);
   else bien('candidatos.entidad existe');
 
+  console.log('\n10. La entrevista sin censo (database/19): sus dos funciones');
+  // Con la llave del servidor no hay cuenta activa: la función existe si responde algo distinto de "no existe", y no guarda nada.
+  for (const [funcion, argumentos] of [
+    ['guardar_entrevista_sin_censo', { p_paciente: {}, p_datos: {} }],
+    ['corregir_entrevista_sin_censo', { p_id: 0, p_paciente: {}, p_datos: {}, p_version: 0 }],
+  ]) {
+    const { error: deServidor } = await servidor.rpc(funcion, argumentos);
+    if (deServidor?.code === 'PGRST202') mal(`${funcion}: no existe. ¿Se pegó database/19-entrevista-sin-censo.sql?`);
+    else bien(`${funcion} existe`);
+    const { error: deVisitante } = await visitante.rpc(funcion, argumentos);
+    if (deVisitante) bien(`${funcion}: el visitante no la puede usar (${deVisitante.code ?? deVisitante.status})`);
+    else mal(`${funcion}: ¡un visitante sin sesión la pudo usar!`);
+  }
+
   console.log(problemas === 0 ? '\nTodo bien ✅' : `\n${problemas} cosa(s) por arreglar ❌`);
   process.exitCode = problemas === 0 ? 0 : 1;
 }

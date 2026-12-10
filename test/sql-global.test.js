@@ -49,6 +49,12 @@ test('base · la prueba de CL-11 de verdad nota una diferencia', () => {
   assert.throws(() => estadoDeLaBase(['create view public.algo as select 1;']), /no sabe leer/);
 });
 
+test('base · el ayudante entiende "alter column … drop not null"', () => {
+  const tabla = 'create table public.t (a bigint not null references public.u (id), b text);';
+  assert.equal(estadoDeLaBase([tabla, 'alter table public.t alter column a drop not null;']).tablas.t.columnas.a, 'a bigint references public.u (id)');
+  assert.throws(() => estadoDeLaBase([tabla, 'alter table public.t alter column b drop not null;']), /no encuentra "not null"/);
+});
+
 test('base · el ayudante entiende "drop constraint": de una regla con nombre y de la regla de una columna', () => {
   const tabla = 'create table public.t (a text not null check (a in (\'x\', \'y\')), b int, constraint t_b check (b > 0));';
   const sinLaDeA = estadoDeLaBase([tabla, 'alter table public.t drop constraint t_a_check;']).tablas.t;

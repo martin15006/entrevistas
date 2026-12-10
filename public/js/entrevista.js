@@ -7,6 +7,9 @@
   const id = formulario.dataset.id;
   const igual = formulario.dataset.igual === '1';
   const corrigiendo = formulario.dataset.modo === 'corregir';
+  // Una entrevista sin censo todavía no existe: no hay "En curso" ni pedidos que mirar.
+  const nueva = formulario.dataset.modo === 'nueva';
+  const bajoElAviso = document.getElementById('enlace-entrevista');
   const textoConexion = formulario.dataset.mensajeConexion || '';
   let csrf = document.body.dataset.csrf || '';
   const aviso = document.getElementById('aviso-entrevista');
@@ -32,7 +35,7 @@
   const cabeceras = (extra = {}) => ({ 'X-CSRF-Token': csrf, ...extra });
   const mismoSitio = (direccion) => window.mismoSitio?.(direccion) === true;
 
-  if (!corrigiendo) (async () => {
+  if (!corrigiendo && !nueva) (async () => {
     try {
       const respuesta = await fetch(ruta('abrir'), {
         method: 'POST',
@@ -232,7 +235,7 @@
     } catch {
     }
   }
-  if (!corrigiendo) {
+  if (!corrigiendo && !nueva) {
     mirarPedido();
     setInterval(mirarPedido, CADA);
   }
@@ -260,10 +263,20 @@
     enfocable?.focus({ preventScroll: true });
   }
 
-  function mostrarAviso(texto, { entrar = false } = {}) {
+  // con: un botón debajo del aviso, por ejemplo a la entrevista pendiente de esa cédula.
+  function mostrarAviso(texto, { entrar = false, con = null } = {}) {
     aviso.textContent = texto || '';
     aviso.hidden = !texto;
     if (entrarDeNuevo) entrarDeNuevo.hidden = !entrar;
+    if (bajoElAviso) {
+      const boton = bajoElAviso.querySelector('a');
+      const sirve = con && mismoSitio(con.href) && boton;
+      if (sirve) {
+        boton.setAttribute('href', con.href);
+        boton.textContent = String(con.texto || '');
+      }
+      bajoElAviso.hidden = !sirve;
+    }
     if (texto) aviso.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
@@ -279,13 +292,33 @@
     return 'ok';
   }
 
-  async function enviar() {
+  async function enviar(extra = []) {
     return fetch(formulario.action, {
       method: 'POST',
       headers: cabeceras({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }),
       credentials: 'same-origin',
-      body: new URLSearchParams(new FormData(formulario)),
+      body: new URLSearchParams([...new FormData(formulario), ...extra]),
     });
+  }
+
+  /** Manda el formulario; si el token venció (se entró de nuevo en otra pestaña), pide uno nuevo y lo manda otra vez, una sola. */
+  async function mandar(extra = []) {
+    let sinSesion = null;
+    if (tokenViejo) {
+      const renovado = await renovarToken();
+      if (renovado?.sesion) sinSesion = renovado.sesion;
+    }
+    let respuesta = null;
+    if (!sinSesion) {
+      respuesta = await enviar(extra);
+      if (respuesta.status === 403) {
+        const renovado = await renovarToken();
+        if (renovado === 'ok') respuesta = await enviar(extra);
+        else if (renovado?.sesion) sinSesion = renovado.sesion;
+      }
+    }
+    const datos = respuesta ? await respuesta.json().catch(() => ({})) : {};
+    return { respuesta, datos, sinSesion };
   }
 
   formulario.addEventListener('submit', async (evento) => {
@@ -298,27 +331,28 @@
     mostrarAviso('');
 
     try {
-      let sinSesion = null;
-      if (tokenViejo) {
-        const renovado = await renovarToken();
-        if (renovado?.sesion) sinSesion = renovado.sesion;
-      }
-      let respuesta = null;
-      if (!sinSesion) {
-        respuesta = await enviar();
-        // El token venció (se entró de nuevo en otra pestaña): uno nuevo y otra vez, una sola.
-        if (respuesta.status === 403) {
-          const renovado = await renovarToken();
-          if (renovado === 'ok') respuesta = await enviar();
-          else if (renovado?.sesion) sinSesion = renovado.sesion;
+      let { respuesta, datos, sinSesion } = await mandar();
+
+      // Entrevista nueva: el servidor revisó todo y falta la pregunta. "Guardar" la manda otra vez, ya confirmada.
+      if (!sinSesion && respuesta.ok && datos.confirmar) {
+        const pregunta = window.preguntarEnPagina?.(formulario.dataset.mensajeNueva || '',
+          formulario.dataset.mensajeGuardar || '', formulario.dataset.mensajeRevisar || '');
+        if (!pregunta) {
+          // Sin el diálogo, la pregunta sale en una página aparte, como sin JavaScript.
+          sucio = false;
+          guardada = true;
+          formulario.submit();
+          return;
         }
+        if ((await pregunta) !== true) return;
+        ({ respuesta, datos, sinSesion } = await mandar([['confirmado', 'si']]));
       }
+
       if (sinSesion) {
         tokenViejo = true;
         mostrarAviso(sinSesion, { entrar: true });
         return;
       }
-      const datos = await respuesta.json().catch(() => ({}));
 
       if (respuesta.ok && datos.ok) {
         guardada = true;
@@ -332,7 +366,7 @@
         tokenViejo = true;
         mostrarAviso(datos.error, { entrar: true });
       } else {
-        mostrarAviso(datos.error || textoConexion);
+        mostrarAviso(datos.error || textoConexion, { con: datos.enlace });
       }
     } catch {
       mostrarAviso(textoConexion);

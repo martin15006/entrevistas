@@ -1,8 +1,10 @@
 'use strict';
 
 const express = require('express');
-const { hoyBogota, esInstante, esFechaIso } = require('../lib/fechas');
-const { validarEntrevista } = require('../lib/reglas');
+const { hoyBogota, esInstante, esFechaIso, fechaCorta } = require('../lib/fechas');
+const {
+  validarEntrevista, validarPaciente, CAMPOS_DEL_PACIENTE, CAMPOS_DE_LA_ENTREVISTA, TIPOS_DE_DECLARACION,
+} = require('../lib/reglas');
 const { armarFormulario } = require('../lib/formulario');
 const { horaDe } = require('../lib/revision');
 const { MENSAJES } = require('../lib/mensajes');
@@ -11,6 +13,31 @@ const { quiereJson, responderError } = require('../middleware/seguridad');
 const ID = /^[1-9]\d{0,14}$/;
 const VOLVER_GUARDADA = '/entrevistas?guardada=1';
 const VERSION = /^\d{1,9}$/;
+const NUEVA = '/entrevistas/nueva';
+// La sin censo se guarda ya hecha: se vuelve a "Entrevistados" de hoy.
+const VOLVER_NUEVA = '/entrevistas?pestana=entrevistados&guardada=1';
+
+const mensajeDe = (errores) => Object.fromEntries(Object.entries(errores).map(([campo, clave]) => [campo, MENSAJES[clave]]));
+
+/** Lo escrito, tal como llegó, para que viaje escondido en la página de confirmación (sin JavaScript). */
+function camposEnviados(cuerpo) {
+  const campos = [...CAMPOS_DEL_PACIENTE, ...CAMPOS_DE_LA_ENTREVISTA]
+    .filter((nombre) => typeof cuerpo?.[nombre] === 'string')
+    .map((nombre) => [nombre, cuerpo[nombre]]);
+  if (cuerpo?.placa_no_sabe === 'si') campos.push(['placa_no_sabe', 'si']);
+  return campos;
+}
+
+function resumenDe(paciente, datos) {
+  const tipo = TIPOS_DE_DECLARACION.find((t) => t.valor === datos.tipo_declaracion)?.texto ?? datos.tipo_declaracion;
+  return [
+    ['Servicio', paciente.piso], ['Cama', paciente.cama], ['Nombre', paciente.nombre], ['Cédula', paciente.cedula],
+    ['Edad', String(datos.edad)], ['Fecha del accidente', fechaCorta(datos.fecha_accidente)],
+    ['Hora del accidente', datos.hora_accidente ?? '—'], ['Lugar del accidente', datos.lugar],
+    ['Dirección de residencia', datos.direccion ?? '—'], ['Teléfono', datos.telefono ?? '—'],
+    ['Declaración', tipo], ['Relato', datos.relato], ['Placa', datos.placa_no_sabe ? 'No sabe' : datos.placa],
+  ];
+}
 
 function crearRutasDeFormulario({ reloj = Date.now } = {}) {
   const rutas = express.Router();
@@ -25,6 +52,77 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
   rutas.get('/token', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ token: res.locals.csrf });
+  });
+
+  // Entrevistar a un paciente que no está en el censo: el paciente y la entrevista en un solo formulario.
+
+  function mostrarNueva(req, res, opciones = {}, estado = 200) {
+    const vista = armarFormulario({ hoy: hoyBogota(new Date(reloj())) }, { ...opciones, nueva: true });
+    res.status(estado).render('entrevista', { titulo: vista.titulo, pagina: 'entrevista', cuenta: req.cuenta, vista });
+  }
+
+  rutas.get(NUEVA, (req, res) => mostrarNueva(req, res));
+
+  rutas.post(NUEVA, async (req, res) => {
+    const paciente = validarPaciente(req.body);
+    const revision = validarEntrevista(req.body, hoyBogota(new Date(reloj())));
+    if (paciente.malo || revision.malo) return responderError(req, res, 400, MENSAJES.solicitudMala);
+    // "Revisar" en la página de confirmación (sin JavaScript): de vuelta al formulario, con todo lo escrito.
+    if (req.body?.revisar === 'si') return mostrarNueva(req, res, { enviados: req.body });
+
+    let errores = { ...paciente.errores, ...revision.errores };
+    // Los datos del paciente van arriba en el formulario: si faltan, se baja primero a ellos.
+    let primero = paciente.primero ?? revision.primero;
+    const confirmado = req.body?.confirmado === 'si';
+
+    let respuesta;
+    if (!primero && confirmado) {
+      try {
+        respuesta = await req.datos.guardarEntrevistaSinCenso(paciente.datos, revision.datos);
+      } catch (error) {
+        // A medianoche la base puede ir ya en el día siguiente: el error va en el campo.
+        if (error?.code !== '22023') throw error;
+        errores = { fecha_accidente: 'fechaAccidenteFutura' };
+        primero = 'fecha_accidente';
+      }
+    }
+
+    if (primero) {
+      if (quiereJson(req)) return res.status(422).json({ errores: mensajeDe(errores), primero });
+      return mostrarNueva(req, res, { enviados: req.body, errores }, 422);
+    }
+
+    // Todo está bien: antes de guardar, la pregunta.
+    if (!confirmado) {
+      if (quiereJson(req)) return res.json({ confirmar: true });
+      return res.render('confirmar', {
+        titulo: 'Confirmar', pagina: 'entrevistas', cuenta: req.cuenta,
+        confirmar: {
+          texto: MENSAJES.confirmarNueva, accion: NUEVA, si: MENSAJES.confirmarGuardar, revisar: MENSAJES.confirmarRevisar,
+          campos: camposEnviados(req.body), resumen: resumenDe(paciente.datos, revision.datos),
+        },
+      });
+    }
+
+    const resultado = respuesta?.resultado;
+    if (resultado === 'ok') {
+      return quiereJson(req) ? res.json({ ok: true, ir: VOLVER_NUEVA }) : res.redirect(303, VOLVER_NUEVA);
+    }
+
+    // No se crea otra entrevista del mismo paciente: se dice cuál ya tiene.
+    let error;
+    let enlace;
+    if (resultado === 'pendiente' && ID.test(String(respuesta.id))) {
+      error = MENSAJES.pacienteConPendiente;
+      enlace = { href: `/entrevistas/${respuesta.id}`, texto: MENSAJES.abrirPendiente };
+    } else if (resultado === 'ya_tiene' && ID.test(String(respuesta.id))) {
+      error = MENSAJES.pacienteConEntrevistaDeHoy;
+      enlace = { href: `/entrevistas/${respuesta.id}/ver`, texto: MENSAJES.verLaEntrevista };
+    } else {
+      throw new Error('guardar_entrevista_sin_censo respondió algo inesperado');
+    }
+    if (quiereJson(req)) return res.status(409).json({ error, enlace, codigo: resultado });
+    return mostrarNueva(req, res, { enviados: req.body, aviso: error, enlace }, 409);
   });
 
   rutas.get('/entrevistas/:id', async (req, res, next) => {
@@ -198,31 +296,35 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     if (id === null) return next();
 
     const revision = validarEntrevista(req.body, hoyBogota(new Date(reloj())));
+    // Solo una sin censo manda los datos del paciente (su formulario los tiene como campos).
+    const conPaciente = CAMPOS_DEL_PACIENTE.some((nombre) => req.body?.[nombre] !== undefined);
+    const paciente = conPaciente ? validarPaciente(req.body) : null;
     const versionEnviada = req.body?.version;
-    if (revision.malo || typeof versionEnviada !== 'string' || !VERSION.test(versionEnviada)) {
+    if (revision.malo || paciente?.malo || typeof versionEnviada !== 'string' || !VERSION.test(versionEnviada)) {
       return responderError(req, res, 400, MENSAJES.solicitudMala);
     }
     const version = Number(versionEnviada);
 
+    let errores = { ...(paciente?.errores ?? {}), ...revision.errores };
+    let primero = paciente?.primero ?? revision.primero;
     let respuesta;
-    if (!revision.primero) {
+    if (!primero) {
       try {
-        respuesta = await req.datos.corregirEntrevista(id, revision.datos, version);
+        respuesta = paciente
+          ? await req.datos.corregirEntrevistaSinCenso(id, paciente.datos, revision.datos, version)
+          : await req.datos.corregirEntrevista(id, revision.datos, version);
       } catch (error) {
         if (error?.code !== '22023') throw error;
-        revision.errores = { fecha_accidente: 'fechaAccidenteFutura' };
-        revision.primero = 'fecha_accidente';
+        errores = { fecha_accidente: 'fechaAccidenteFutura' };
+        primero = 'fecha_accidente';
       }
     }
 
-    if (revision.primero) {
-      if (quiereJson(req)) {
-        const errores = Object.fromEntries(Object.entries(revision.errores).map(([campo, clave]) => [campo, MENSAJES[clave]]));
-        return res.status(422).json({ errores, primero: revision.primero });
-      }
+    if (primero) {
+      if (quiereJson(req)) return res.status(422).json({ errores: mensajeDe(errores), primero });
       const entrevista = await req.datos.verEntrevista(id);
       if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
-      return mostrar(req, res, entrevista, { corregir: true, version, enviados: req.body, errores: revision.errores }, 422);
+      return mostrar(req, res, entrevista, { corregir: true, version, enviados: req.body, errores }, 422);
     }
 
     const resultado = respuesta?.resultado;
@@ -234,6 +336,7 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
     let error;
     if (resultado === 'ya_corregida') error = MENSAJES.guardadaPorOtro(respuesta.por);
     else if (resultado === 'vencido') error = MENSAJES.noSePuedeCorregir;
+    else if (resultado === 'cedula_en_uso') error = MENSAJES.cedulaEnUso;
     else if (resultado === 'no_existe') return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
     else if (resultado === 'no_entrevistado') return responderError(req, res, 400, MENSAJES.solicitudMala);
     else throw new Error('corregir_entrevista respondió algo inesperado');

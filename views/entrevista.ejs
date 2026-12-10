@@ -3,6 +3,8 @@
     <section class="entrevista caja" aria-labelledby="titulo-entrevista">
       <h1 id="titulo-entrevista"><%= v.titulo %></h1>
 
+      <%# Si el paciente se escribe a mano (sin censo), sus datos van como campos dentro del formulario. %>
+      <% if (!v.pacienteEditable) { %>
       <dl class="paciente">
         <div class="paciente__dato"><dt>Cama</dt><dd><%= v.paciente.cama %></dd></div>
         <div class="paciente__dato"><dt>Servicio</dt><dd><%= v.paciente.servicio %></dd></div>
@@ -10,6 +12,7 @@
         <div class="paciente__dato"><dt>Cédula</dt><dd><%= v.paciente.cedula %></dd></div>
         <% if (v.censo) { %><div class="paciente__dato"><dt>Censo</dt><dd><%= v.censo %></dd></div><% } %>
       </dl>
+      <% } %>
       <% if (v.hecha) { %>
         <p class="entrevista__hecha"><%= v.hecha %></p>
       <% } %>
@@ -30,7 +33,7 @@
           </div>
         </div>
       <% } else { %>
-        <% if (v.modo !== 'corregir') { %>
+        <% if (v.modo === 'llenar') { %>
         <%# Este bloque está siempre (escondido si no hay pedido): sin JavaScript, o si se cerró el diálogo, se responde aquí. %>
         <div id="pedido-rojo" class="aviso entrevista__pedido" role="alert"<% if (v.pedido) { %> data-pedido="<%= v.pedido.id %>"<% } else { %> hidden<% } %>>
           <p data-pedido-texto><%= v.pedido ? v.pedido.texto : '' %></p>
@@ -56,7 +59,10 @@
               data-igual="<%= v.igual ? '1' : '' %>"
               data-mensaje-conexion="<%= v.mensajes.conexion %>"
               data-mensaje-confirmar="<%= v.mensajes.pedidoConfirmar %>"
-              data-mensaje-cancelar="<%= v.mensajes.pedidoCancelar %>">
+              data-mensaje-cancelar="<%= v.mensajes.pedidoCancelar %>"
+              data-mensaje-nueva="<%= v.mensajes.confirmarNueva %>"
+              data-mensaje-guardar="<%= v.mensajes.confirmarGuardar %>"
+              data-mensaje-revisar="<%= v.mensajes.confirmarRevisar %>">
           <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
           <% if (v.version !== null) { %>
             <%# La versión con la que se abrió: si otra persona la corrige antes, no se pisa. %>
@@ -67,6 +73,25 @@
           <p id="entrar-de-nuevo" class="entrevista__entrar" hidden>
             <a class="boton boton--secundario" href="/login" target="_blank" rel="noopener">Iniciar sesión</a>
           </p>
+          <p id="enlace-entrevista" class="entrevista__entrar"<% if (!v.enlace) { %> hidden<% } %>>
+            <a class="boton boton--secundario" href="<%= v.enlace ? v.enlace.href : '/entrevistas' %>"><%= v.enlace ? v.enlace.texto : '' %></a>
+          </p>
+
+          <% if (v.pacienteEditable) { %>
+          <fieldset class="paciente-a-mano">
+            <legend class="campo__nombre">Paciente</legend>
+            <% for (const [nombre, rotulo] of [['piso', 'Servicio'], ['cama', 'Cama'], ['nombre', 'Nombre'], ['cedula', 'Cédula']]) { %>
+            <div class="campo">
+              <label class="campo__nombre" for="<%= nombre %>"><%= rotulo %></label>
+              <%# La cédula se escribe con puntos o espacios si quieren: el servidor los quita. %>
+              <input id="<%= nombre %>" name="<%= nombre %>" type="text" autocomplete="off"
+                     maxlength="<%= nombre === 'cedula' ? 30 : v.maximosPaciente[nombre] %>"<% if (nombre === 'nombre' || nombre === 'cedula') { %> autocapitalize="characters"<% } %>
+                     value="<%= v.valoresPaciente[nombre] %>" aria-describedby="error-<%= nombre %>"<% if (v.errores[nombre]) { %> aria-invalid="true"<% } %>>
+              <p id="error-<%= nombre %>" class="campo__error"<% if (!v.errores[nombre]) { %> hidden<% } %>><%= v.errores[nombre] || '' %></p>
+            </div>
+            <% } %>
+          </fieldset>
+          <% } %>
 
           <div class="campo">
             <label class="campo__nombre" for="edad">Edad</label>

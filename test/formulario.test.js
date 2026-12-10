@@ -204,3 +204,19 @@ test('HU-11.1 · enmienda 9 · pasado el plazo, o si no está hecha, no hay form
   const llenar = armarFormulario(pendiente());
   assert.deepEqual([llenar.modo, llenar.titulo, llenar.boton, llenar.volver, llenar.version, llenar.hecha], ['llenar', 'Entrevista', 'Guardar entrevista', '/entrevistas', null, null]);
 });
+
+test('HU-16.1 · HU-16.3 · el paciente escrito a mano: se limpia como el censo, y cada dato que falta dice "faltaDato"', () => {
+  const { validarPaciente } = require('../lib/reglas');
+  assert.deepEqual(validarPaciente({ piso: '  Urgencias ', cama: 'Camilla  4', nombre: 'josé  prueba', cedula: '99.555 001' }), {
+    errores: {}, primero: null,
+    datos: { piso: 'Urgencias', cama: 'Camilla 4', nombre: 'JOSÉ PRUEBA', cedula: '99555001', nombre_busqueda: 'jose prueba' },
+  });
+  const vacio = validarPaciente({});
+  assert.deepEqual(vacio.errores, { piso: 'faltaDato', cama: 'faltaDato', nombre: 'faltaDato', cedula: 'faltaDato' });
+  assert.equal(vacio.primero, 'piso', 'en el orden del formulario');
+  assert.deepEqual(validarPaciente({ piso: 'U', cama: '1', nombre: 'A', cedula: 'CC-1' }).errores, { cedula: 'cedulaFuera' });
+  assert.deepEqual(validarPaciente({ piso: 'U', cama: '1', nombre: 'A', cedula: '9'.repeat(21) }).errores, { cedula: 'cedulaFuera' }, 'hasta 20');
+  assert.equal(validarPaciente({ piso: 'U', cama: '1', nombre: 'A', cedula: '9'.repeat(20) }).primero, null, '20 sí');
+  assert.equal(validarPaciente({ piso: ['U'] }).malo, true, 'lo que no es texto es una solicitud mala');
+  assert.equal(validarPaciente({ piso: 'U'.repeat(81), cama: '1', nombre: 'A', cedula: '1' }).malo, true, 'más largo que la base');
+});

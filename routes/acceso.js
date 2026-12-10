@@ -98,8 +98,9 @@ function crearRutasDeAcceso({ clientes, claveFirma, produccion, sesion, reloj = 
       try {
         await fabricaDeDatos(supabase).soltarMisEntrevistas();
       } catch (error) {
-        // No frena la salida: a los 15 minutos se sueltan igual.
-        registrarError('POST /salir · soltar', error);
+        // No frena la salida: a los 15 minutos se sueltan igual. Un 42501 es que la sesión ya estaba cerrada
+        // (por ejemplo, un segundo clic en "Cerrar sesión"): no es un error.
+        if (error?.code !== '42501') registrarError('POST /salir · soltar', error);
       }
     }
     await cerrarSesionLocal(supabase, { clientes, usuarioId: data?.user?.id, req, res });

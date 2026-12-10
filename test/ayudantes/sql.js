@@ -94,6 +94,11 @@ function aplicar(estado, sentencia) {
     estado.tablas[m[1]] = columnasDe(m[2]);
   } else if ((m = /^alter table public\.(\w+) add column (?:if not exists )?(\w+) (.*)$/i.exec(sentencia))) {
     estado.tablas[m[1]].columnas[m[2].toLowerCase()] = `${m[2]} ${m[3]}`;
+  } else if ((m = /^alter table public\.(\w+) alter column (\w+) drop not null$/i.exec(sentencia))) {
+    const nombre = m[2].toLowerCase();
+    const columna = estado.tablas[m[1]].columnas[nombre] ?? '';
+    if (!/ not null/i.test(columna)) throw new Error(`La prueba no encuentra "not null" en ${m[1]}.${nombre}`);
+    estado.tablas[m[1]].columnas[nombre] = columna.replace(/ not null/i, '');
   } else if ((m = /^alter table public\.(\w+) drop column (?:if exists )?(\w+)/i.exec(sentencia))) {
     delete estado.tablas[m[1]].columnas[m[2].toLowerCase()];
   } else if ((m = /^alter table public\.(\w+) drop constraint (?:if exists )?(\w+)$/i.exec(sentencia))) {

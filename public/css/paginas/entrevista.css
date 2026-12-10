@@ -166,3 +166,19 @@
 .entrevista__pedido form {
   display: contents;
 }
+
+.paciente-a-mano {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.paciente-a-mano legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-size: 1.0625rem;
+}

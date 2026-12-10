@@ -53,7 +53,7 @@
 
       <div class="barra__cuenta">
         <p class="barra__usuario"><%= locals.cuenta.nombre %></p>
-        <form method="post" action="/salir">
+        <form method="post" action="/salir" data-un-envio>
           <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
           <button type="submit" class="enlace">Cerrar sesión</button>
         </form>

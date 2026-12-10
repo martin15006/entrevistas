@@ -2,10 +2,26 @@
 <%- include('partes/arriba', { titulo: 'Confirmar', pagina: 'entrevistas', estilos: ['confirmar'] }) %>
     <section class="confirmar" aria-labelledby="titulo-confirmar">
       <h1 id="titulo-confirmar" class="confirmar__pregunta"><%= c.texto %></h1>
+      <% if (c.resumen) { %>
+      <dl class="confirmar__datos">
+        <% for (const [rotulo, valor] of c.resumen) { %>
+        <div><dt><%= rotulo %></dt><dd><%= valor %></dd></div>
+        <% } %>
+      </dl>
+      <% } %>
       <form class="acciones" method="post" action="<%= c.accion %>">
         <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+        <%# Lo escrito viaja escondido: "Guardar" lo guarda y "Revisar" vuelve al formulario con todo. El relato va en un textarea para no perder sus saltos de línea. %>
+        <% for (const [nombre, valor] of (c.campos || [])) { %>
+        <% if (nombre === 'relato') { %><textarea name="relato" hidden><%= valor %></textarea><% } else { %><input type="hidden" name="<%= nombre %>" value="<%= valor %>"><% } %>
+        <% } %>
+        <% if (c.revisar) { %>
+        <button type="submit" class="boton" name="confirmado" value="si"><%= c.si %></button>
+        <button type="submit" class="boton boton--secundario" name="revisar" value="si"><%= c.revisar %></button>
+        <% } else { %>
         <button type="submit" class="boton"><%= c.si %></button>
         <a class="boton boton--secundario" href="<%= c.volver %>"><%= c.no %></a>
+        <% } %>
       </form>
     </section>
 <%- include('partes/abajo') %>

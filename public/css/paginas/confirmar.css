@@ -14,3 +14,27 @@
   /* Un nombre largo no estira la página de lado. */
   overflow-wrap: anywhere;
 }
+
+.confirmar__datos {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.confirmar__datos div {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.confirmar__datos dt {
+  color: var(--texto-suave);
+}
+
+/* Un relato o un nombre largo no estiran la página de lado. */
+.confirmar__datos dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
