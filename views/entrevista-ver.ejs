@@ -1,7 +1,7 @@
 <%# Los botones "Copiar" nacen escondidos: sin JavaScript no sirven. -%>
 <% const v = locals.vista; -%>
 <%- include('partes/arriba', { titulo: 'Entrevista', pagina: 'entrevistas', estilos: ['entrevista-ver'] }) %>
-    <section class="ver" aria-labelledby="titulo-ver">
+    <section class="ver caja" aria-labelledby="titulo-ver">
       <h1 id="titulo-ver">Entrevista</h1>
       <p class="ver__estado"><%= v.estado %></p>
 

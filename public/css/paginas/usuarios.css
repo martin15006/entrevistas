@@ -1,3 +1,8 @@
+/* La tabla cambia de forma según el ancho de la caja, no el de la pantalla. */
+.usuarios {
+  container-type: inline-size;
+}
+
 .usuarios__cabecera {
   display: flex;
   flex-wrap: wrap;
@@ -10,44 +15,146 @@
   margin: 0;
 }
 
-.usuarios__lista {
-  display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
+.usuarios__marco {
+  margin-top: 1rem;
+  width: 100%;
 }
 
-.usuarios__fila {
+.usuarios__tabla {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+/* En el celular cada cuenta es una tarjeta, y los títulos de las columnas sobran. */
+.usuarios__tabla thead {
+  display: none;
+}
+
+.usuarios__tabla tbody {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.75rem;
+}
+
+/* Los datos van uno debajo del otro y los botones, lado a lado. */
+.usuarios__fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--borde);
   border-radius: var(--radio);
   background: var(--superficie);
 }
 
-.usuarios__nombre,
-.usuarios__correo,
-.usuarios__datos {
-  margin: 0;
+.usuarios__fila td {
+  display: block;
+  flex: 0 0 100%;
+  padding: 0;
+}
+
+.usuarios__fila .usuarios__accion {
+  flex: 1 1 9rem;
+  margin-top: 0.5rem;
+}
+
+.usuarios__accion .boton {
+  width: 100%;
+}
+
+/* Una acción que esa cuenta no tiene no deja un hueco en la tarjeta. */
+.usuarios__accion:empty {
+  display: none;
+}
+
+.usuarios__dato::before {
+  content: attr(data-titulo) ": ";
+  color: var(--texto-suave);
 }
 
 .usuarios__nombre {
   font-weight: 600;
 }
 
+.usuarios__tu {
+  color: var(--texto-suave);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 /* Un correo largo no estira la página en el celular. */
 .usuarios__correo {
+  color: var(--texto-suave);
   overflow-wrap: anywhere;
 }
 
-.usuarios__datos {
-  color: var(--texto-suave);
+/* Con espacio, una tabla de verdad: todas sus líneas, una columna por acción y nada partido en dos renglones. */
+@container (min-width: 50rem) {
+  .usuarios__marco {
+    overflow-x: auto;
+  }
+
+  .usuarios__tabla {
+    border: 1px solid var(--borde);
+    font-size: 0.875rem;
+  }
+
+  .usuarios__tabla thead {
+    display: table-header-group;
+  }
+
+  .usuarios__tabla tbody {
+    display: table-row-group;
+  }
+
+  .usuarios__fila {
+    display: table-row;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .usuarios__tabla th,
+  .usuarios__fila td,
+  .usuarios__tabla .usuarios__accion:empty {
+    display: table-cell;
+    margin: 0;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--borde);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .usuarios__tabla th {
+    background: var(--fondo);
+    font-weight: 600;
+  }
+
+  .usuarios__correo,
+  .usuarios__dato,
+  .usuarios__accion {
+    white-space: nowrap;
+  }
+
+  .usuarios__correo {
+    overflow-wrap: normal;
+  }
+
+  .usuarios__dato::before {
+    content: none;
+  }
+
+  .usuarios__accion .boton {
+    width: auto;
+    min-height: 2.25rem;
+    padding: 0 0.625rem;
+  }
 }
 
-.usuarios__fila .acciones {
-  margin-top: 0.5rem;
+@media (hover: hover) {
+  .usuarios__fila:hover {
+    background: var(--fondo);
+  }
 }
 
 .usuarios__modal {

@@ -57,20 +57,28 @@ function boton(tipo, cuenta, texto, rotulo, clase = 'boton boton--secundario') {
   };
 }
 
+/** La cuenta de quien mira va primero; las demás siguen en el orden de la base (por nombre). */
+const conLaMiaPrimero = (lista, yo) => [...lista.filter((c) => c.id === yo), ...lista.filter((c) => c.id !== yo)];
+
+/** Las acciones van siempre en 4 casillas fijas (una por columna de la tabla); null si esa cuenta no la tiene. */
 function filaDe(c, yo) {
   const propia = c.id === yo;
-  const botones = [
-    boton('editar', c, 'Editar', `Editar a ${c.nombre}`),
-    boton('contrasena', c, 'Restablecer contraseña', `Restablecer la contraseña de ${c.nombre}`),
-  ];
-  if (c.activo && !propia) botones.push(boton('desactivar', c, 'Desactivar', `Desactivar a ${c.nombre}`));
-  if (!c.activo) botones.push(boton('reactivar', c, 'Reactivar', `Reactivar a ${c.nombre}`));
-  if (!propia && !c.con_actividad) botones.push(boton('borrar', c, 'Borrar', `Borrar a ${c.nombre}`, 'boton boton--rojo'));
+  let activar = null;
+  if (c.activo && !propia) activar = boton('desactivar', c, 'Desactivar', `Desactivar a ${c.nombre}`);
+  if (!c.activo) activar = boton('reactivar', c, 'Reactivar', `Reactivar a ${c.nombre}`);
+  const borrar = !propia && !c.con_actividad ? boton('borrar', c, 'Borrar', `Borrar a ${c.nombre}`, 'boton boton--rojo') : null;
   return {
     nombre: c.nombre,
     correo: c.correo,
-    datos: `${ROLES[c.rol] ?? c.rol} · ${c.activo ? 'Activa' : 'Desactivada'}`,
-    botones,
+    propia,
+    rol: ROLES[c.rol] ?? c.rol,
+    estado: c.activo ? 'Activa' : 'Desactivada',
+    acciones: [
+      boton('editar', c, 'Editar', `Editar a ${c.nombre}`),
+      boton('contrasena', c, 'Restablecer contraseña', `Restablecer la contraseña de ${c.nombre}`),
+      activar,
+      borrar,
+    ],
   };
 }
 
@@ -170,7 +178,7 @@ function crearRutasDeUsuarios({
       cuenta: req.cuenta,
       aviso,
       crear: boton('nueva', null, 'Crear cuenta', 'Crear cuenta', 'boton'),
-      filas: lista.map((c) => filaDe(c, req.cuenta.id)),
+      filas: conLaMiaPrimero(lista, req.cuenta.id).map((c) => filaDe(c, req.cuenta.id)),
       textos: { pedirContrasena: MENSAJES.pedirContrasena, cancelar: MENSAJES.cancelar, conexion: MENSAJES.sinConexion },
     });
   });
@@ -225,14 +233,15 @@ function crearRutasDeUsuarios({
     if (revision.error) return pintar(req, res, 400, 'contrasena', { objetivo, error: revision.error });
     if (!await confirmar(req, res, 'contrasena', { objetivo })) return undefined;
 
-    // Si es la propia, sigue la sesión de este equipo y no queda temporal; la de otra persona, sí.
-    const propia = objetivo.id === req.cuenta.id;
-    let conservar = null;
-    if (propia) {
+    // La propia se cambia con la sesión de este equipo, que sigue abierta, y no queda temporal; la de otra persona, sí.
+    if (objetivo.id === req.cuenta.id) {
       const { data } = await req.supabase.auth.getSession();
-      conservar = idDeSesion(data?.session?.access_token);
+      const conservar = idDeSesion(data?.session?.access_token);
+      const resultado = await cuentas().cambiarMiContrasena(req.supabase, objetivo.id, revision.contrasena, conservar);
+      if (resultado === 'igual') return pintar(req, res, 400, 'contrasena', { objetivo, error: MENSAJES.contrasenaIgual });
+    } else {
+      await cuentas().restablecerContrasena(objetivo.id, revision.contrasena);
     }
-    await cuentas().restablecerContrasena(objetivo.id, revision.contrasena, conservar, !propia);
     return irA(req, res, `/usuarios?aviso=contrasena&id=${encodeURIComponent(objetivo.id)}`);
   });
 

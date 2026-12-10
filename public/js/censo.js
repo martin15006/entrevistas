@@ -71,7 +71,12 @@
     } catch {
       datos = {};
     }
-    if (!respuesta.ok) throw new Error(datos.error || mensajes.conexion);
+    if (!respuesta.ok) {
+      const error = new Error(datos.error || mensajes.conexion);
+      // El servidor rechazó el archivo (4xx): hay que elegir otro. Un 5xx no es culpa del archivo, ni la fecha elegida a mano.
+      error.archivoMalo = respuesta.status >= 400 && respuesta.status < 500 && datos.codigo !== 'SIN_FECHA';
+      throw error;
+    }
     return datos;
   }
 
@@ -110,6 +115,7 @@
     }
     if (elegido.size > tamanoMaximo) {
       mostrarAviso(mensajes.grande);
+      archivo.value = '';
       return;
     }
     ocupar(true);
@@ -121,6 +127,8 @@
       confirmar.focus();
     } catch (error) {
       mostrarAviso(error.message);
+      // Si falló la conexión, el archivo sigue elegido para volver a intentar.
+      if (error.archivoMalo) archivo.value = '';
     } finally {
       ocupar(false);
     }

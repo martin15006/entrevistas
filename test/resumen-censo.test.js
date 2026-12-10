@@ -99,11 +99,11 @@ test('RNF-04 · CL-02 · RN-01 · se guardan solo los candidatos, y de cada uno 
   const guardar = candidatosParaGuardar(leido.filas);
   assert.equal(guardar.length, 2, 'filas 1 y 2 (días 0 y 1); ni Quirófano ni los de día 5');
   for (const candidato of guardar) {
-    assert.deepEqual(Object.keys(candidato).sort(), ['cama', 'cedula', 'dias', 'fecha_ingreso', 'nombre', 'nombre_busqueda', 'orden', 'piso']);
+    assert.deepEqual(Object.keys(candidato).sort(), ['cama', 'cedula', 'dias', 'entidad', 'fecha_ingreso', 'nombre', 'nombre_busqueda', 'orden', 'piso']);
   }
   assert.deepEqual(guardar[0], {
     cedula: '9900000001', fecha_ingreso: '2026-11-06', nombre: 'ANA PRUEBA ÑÚÑEZ', nombre_busqueda: 'ana prueba nunez',
-    piso: 'Observacion', cama: '1 (Hombre)', dias: 0, orden: 4,
+    piso: 'Observacion', cama: '1 (Hombre)', dias: 0, orden: 4, entidad: '',
   });
   assert.equal(guardar[1].dias, 1);
   assert.equal(guardar[1].orden, 5, 'RN-09: el orden es la fila del censo');

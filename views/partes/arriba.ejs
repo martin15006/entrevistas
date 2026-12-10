@@ -1,4 +1,16 @@
-<%# Los datos siempre escapados (la etiqueta del signo igual) y entre comillas; nada de scripts ni estilos en línea, por la CSP. -%>
+<%
+  const enlaces = [
+    { href: '/entrevistas', texto: 'Entrevistas', clave: 'entrevistas' },
+    { href: '/censo', texto: 'Censo', clave: 'censo' },
+    { href: '/revision', texto: 'Revisión', clave: 'revision' },
+    { href: '/buscar', texto: 'Buscar', clave: 'buscar' },
+  ];
+  // El usuario normal ni siquiera ve la opción de administrador.
+  if (locals.cuenta?.rol === 'administrador') enlaces.push({ href: '/usuarios', texto: 'Usuarios', clave: 'usuarios' });
+  enlaces.push({ href: '/cuenta', texto: 'Mi cuenta', clave: 'cuenta' });
+  // Con la contraseña temporal el menú solo deja cerrar sesión.
+  if (locals.cuenta?.contrasenaTemporal) enlaces.length = 0;
+-%>
 <!doctype html>
 <html lang="es">
 <head>
@@ -12,36 +24,42 @@
   <link rel="stylesheet" href="/css/paginas/<%= hoja %>.css">
   <% } %>
 </head>
-<body data-csrf="<%= locals.csrf || '' %>">
+<body data-csrf="<%= locals.csrf || '' %>"<% if (locals.cuenta) { %> class="con-menu"<% } %>>
   <header class="barra">
+    <% if (locals.cuenta) { %>
+    <%# El botón abre el panel con popover, que ya trae el navegador: no hace falta JavaScript. Va primero para que la tecla Tab siga el mismo orden que se ve. %>
+    <button type="button" class="barra__abrir" popovertarget="menu-principal">
+      <svg class="icono" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      Menú
+    </button>
+    <% } %>
     <a class="marca" href="/">Entrevistas</a>
     <% if (locals.cuenta) { %>
-      <%
-        const enlaces = [
-          { href: '/entrevistas', texto: 'Entrevistas', clave: 'entrevistas' },
-          { href: '/censo', texto: 'Censo', clave: 'censo' },
-          { href: '/revision', texto: 'Revisión', clave: 'revision' },
-          { href: '/buscar', texto: 'Buscar', clave: 'buscar' },
-        ];
-        // El usuario normal ni siquiera ve la opción de administrador.
-        if (locals.cuenta.rol === 'administrador') enlaces.push({ href: '/usuarios', texto: 'Usuarios', clave: 'usuarios' });
-        enlaces.push({ href: '/cuenta', texto: 'Mi cuenta', clave: 'cuenta' });
-        // Con la contraseña temporal el menú solo deja cerrar sesión.
-        if (locals.cuenta.contrasenaTemporal) enlaces.length = 0;
-      %>
+    <div id="menu-principal" class="menu" popover>
+      <div class="menu__cabeza">
+        <p class="menu__titulo">Menú</p>
+        <button type="button" class="menu__cerrar" popovertarget="menu-principal" popovertargetaction="hide" aria-label="Cerrar menú">
+          <svg class="icono" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
       <nav class="navegacion" aria-label="Principal">
         <ul>
           <% for (const enlace of enlaces) { %>
-            <li><a href="<%= enlace.href %>"<% if (locals.pagina === enlace.clave) { %> aria-current="page"<% } %>><%= enlace.texto %></a></li>
+          <li><a href="<%= enlace.href %>"<% if (locals.pagina === enlace.clave) { %> aria-current="page"<% } %>><%= enlace.texto %></a></li>
           <% } %>
-          <li>
-            <form method="post" action="/salir">
-              <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
-              <button type="submit" class="enlace">Cerrar sesión</button>
-            </form>
-          </li>
         </ul>
       </nav>
+
+      <div class="barra__cuenta">
+        <p class="barra__usuario"><%= locals.cuenta.nombre %></p>
+        <form method="post" action="/salir">
+          <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+          <button type="submit" class="enlace">Cerrar sesión</button>
+        </form>
+      </div>
+    </div>
     <% } %>
   </header>
-  <main id="contenido" class="contenido">
+  <%# Una pantalla con tabla pide más ancho con ancho: 'amplio'. %>
+  <main id="contenido" class="contenido<% if (locals.ancho === 'amplio') { %> contenido--amplio<% } %>">

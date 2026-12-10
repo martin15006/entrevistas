@@ -1,29 +1,45 @@
 <% const t = locals.textos; -%>
-<%- include('partes/arriba', { titulo: 'Usuarios', pagina: 'usuarios', estilos: ['usuarios'] }) %>
-    <section class="usuarios" aria-labelledby="titulo-usuarios">
+<%- include('partes/arriba', { titulo: 'Usuarios', pagina: 'usuarios', estilos: ['usuarios'], ancho: 'amplio' }) %>
+    <section class="usuarios caja" aria-labelledby="titulo-usuarios">
       <div class="usuarios__cabecera">
         <h1 id="titulo-usuarios">Usuarios</h1>
         <%- include('partes/boton-cuenta', { b: locals.crear }) %>
       </div>
 
       <% if (locals.aviso) { %>
-        <p class="aviso aviso--exito" role="status"><%= locals.aviso %></p>
+        <p class="aviso aviso--exito" role="status" data-flotante><%= locals.aviso %></p>
       <% } %>
 
-      <ul class="usuarios__lista">
-        <% for (const f of locals.filas) { %>
-          <li class="usuarios__fila">
-            <p class="usuarios__nombre"><%= f.nombre %></p>
-            <p class="usuarios__correo"><%= f.correo %></p>
-            <p class="usuarios__datos"><%= f.datos %></p>
-            <div class="acciones">
-              <% for (const b of f.botones) { %>
-                <%- include('partes/boton-cuenta', { b }) %>
+      <%# En el celular cada fila se ve como un bloque; data-titulo pone el nombre de la columna al lado del dato. Si la tabla no cabe, el marco se desliza de lado. %>
+      <div class="usuarios__marco">
+        <table class="usuarios__tabla">
+          <thead>
+            <tr>
+              <th scope="col">Nombre</th>
+              <th scope="col">Correo</th>
+              <th scope="col">Rol</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Editar</th>
+              <th scope="col">Contraseña</th>
+              <th scope="col">Activar o desactivar</th>
+              <th scope="col">Borrar</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% for (const f of locals.filas) { %>
+            <tr class="usuarios__fila">
+              <td class="usuarios__nombre"><%= f.nombre %><% if (f.propia) { %> <span class="usuarios__tu">(tú)</span><% } %></td>
+              <td class="usuarios__correo"><%= f.correo %></td>
+              <td class="usuarios__dato" data-titulo="Rol"><%= f.rol %></td>
+              <td class="usuarios__dato" data-titulo="Estado"><%= f.estado %></td>
+              <% for (const b of f.acciones) { %>
+              <td class="usuarios__accion"><% if (b) { %><%- include('partes/boton-cuenta', { b }) %><% } %></td>
               <% } %>
-            </div>
-          </li>
-        <% } %>
-      </ul>
+            </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <%# Un solo modal para todas las acciones: el JavaScript muestra los campos de cada una. El campo de la contraseña de quien confirma siempre se ve. %>
@@ -67,4 +83,4 @@
         </div>
       </form>
     </dialog>
-<%- include('partes/abajo', { scripts: ['/js/contrasena-al-azar.js', '/js/usuarios.js'] }) %>
+<%- include('partes/abajo', { scripts: ['/js/contrasena-al-azar.js', '/js/usuarios.js', '/js/avisos.js'] }) %>

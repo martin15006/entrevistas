@@ -67,7 +67,9 @@ function crearRutasDeCuenta({
 
     // La sesión de este equipo sigue; las de los otros equipos se cierran, y deja de ser temporal.
     const { data } = await req.supabase.auth.getSession();
-    await cuentas().restablecerContrasena(req.cuenta.id, revision.nueva, idDeSesion(data?.session?.access_token));
+    const conservar = idDeSesion(data?.session?.access_token);
+    const resultado = await cuentas().cambiarMiContrasena(req.supabase, req.cuenta.id, revision.nueva, conservar);
+    if (resultado === 'igual') return pintar(req, res, 400, { yo, error: MENSAJES.contrasenaIgual });
     return res.redirect(303, `${MI_CUENTA}?aviso=cambiada`);
   });
 

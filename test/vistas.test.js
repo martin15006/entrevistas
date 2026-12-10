@@ -33,6 +33,46 @@ test('base · sin sesión no aparece el menú', async () => {
   const html = await render('login.ejs', { cuenta: null, csrf: 't' });
   assert.ok(!html.includes('Cerrar sesión'));
   assert.ok(!html.includes('href="/entrevistas"'));
+  assert.ok(!html.includes('popovertarget'), 'ni el botón "Menú"');
+  assert.ok(!html.includes('class="con-menu"'), 'ni el menú a la izquierda');
+});
+
+test('base · enmienda 16 · el botón "Menú" abre el panel con popover, sin JavaScript', async () => {
+  const vista = armarEntrevistas(null, { hoy: '2026-11-12', ahora: Date.now() });
+  const html = await render('entrevistas.ejs', { cuenta: { nombre: 'ANA PRUEBA', rol: 'usuario' }, csrf: 't', vista });
+  assert.ok(html.includes('<body data-csrf="t" class="con-menu">'));
+  assert.match(html, /<button type="button" class="barra__abrir" popovertarget="menu-principal">/);
+  assert.match(html, /popovertarget="menu-principal" popovertargetaction="hide" aria-label="Cerrar menú"/);
+
+  const panel = html.slice(html.indexOf('<div id="menu-principal" class="menu" popover>'), html.indexOf('</header>'));
+  assert.ok(panel.includes('<nav class="navegacion" aria-label="Principal">'), 'los enlaces van dentro del panel');
+  assert.ok(panel.includes('ANA PRUEBA') && panel.includes('Cerrar sesión'), 'el nombre y "Cerrar sesión" también');
+});
+
+test('base · enmienda 17 · cada módulo va dentro de una caja', () => {
+  for (const vista of ['entrevistas', 'censo', 'revision', 'buscar', 'usuarios', 'cuenta', 'entrevista', 'entrevista-ver']) {
+    const texto = fs.readFileSync(path.join(VISTAS, `${vista}.ejs`), 'utf8');
+    assert.match(texto, /<section [^>]*class="[^"]*\bcaja"/, `${vista}.ejs: la sección principal no tiene la caja`);
+  }
+});
+
+test('base · enmienda 19 · los avisos de éxito del servidor flotan arriba y se van solos; los de error no', () => {
+  let conAviso = 0;
+  for (const ruta of todasLasVistas()) {
+    const texto = fs.readFileSync(ruta, 'utf8');
+    if (!texto.includes('data-flotante')) continue;
+    conAviso += 1;
+    const nombre = path.relative(VISTAS, ruta);
+    assert.ok(texto.includes("'/js/avisos.js'"), `${nombre}: carga avisos.js`);
+    assert.doesNotMatch(texto, /aviso--error[^>]*data-flotante/, `${nombre}: un error no se va solo`);
+  }
+  assert.equal(conAviso, 3, 'Entrevistas, Usuarios y Mi cuenta');
+
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'componentes.css'), 'utf8');
+  // La regla principal, al principio de la línea (no la del computador, que solo la corre).
+  const flotante = /^\.aviso--flotante \{[^}]*\}/m.exec(css)?.[0] ?? '';
+  assert.match(flotante, /\btop: /, 'arriba');
+  assert.doesNotMatch(flotante, /\bbottom: /, 'ya no abajo');
 });
 
 test('CL-05 · lo que se muestra sale escapado (no se puede meter código en la página)', async () => {

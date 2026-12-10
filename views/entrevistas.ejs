@@ -1,11 +1,11 @@
 <% const v = locals.vista; -%>
 <%- include('partes/arriba', { titulo: 'Entrevistas', pagina: 'entrevistas', estilos: ['entrevistas'] }) %>
-    <section class="entrevistas" aria-labelledby="titulo-entrevistas">
+    <section class="entrevistas caja" aria-labelledby="titulo-entrevistas">
       <h1 id="titulo-entrevistas">Entrevistas</h1>
       <p class="entrevistas__saludo">Hola, <%= locals.cuenta && locals.cuenta.nombre %>.</p>
 
       <% if (v.exito) { %>
-        <p class="aviso aviso--exito" role="status"><%= v.exito %></p>
+        <p class="aviso aviso--exito" role="status" data-flotante><%= v.exito %></p>
       <% } %>
 
       <% if (v.avisoCensoDeHoy) { %>
@@ -43,8 +43,8 @@
       <% } %>
 
       <% for (const grupo of v.grupos) { %>
-        <section class="grupo" aria-label="<%= grupo.titulo %>">
-          <h2 class="grupo__titulo"><%= grupo.titulo %></h2>
+        <section class="grupo"<% if (grupo.titulo) { %> aria-label="<%= grupo.titulo %>"<% } %>>
+          <% if (grupo.titulo) { %><h2 class="grupo__titulo"><%= grupo.titulo %></h2><% } %>
           <ul class="lista-entrevistas">
             <% for (const e of grupo.candidatos) { %>
               <li class="lista-entrevistas__item">
@@ -61,7 +61,7 @@
                      data-no="<%= e.salio.no %>" data-conexion="<%= v.conexion %>">Salió</a>
                 <% } else { %>
                   <div class="fila-entrevista fila-entrevista--cerrada">
-                    <span class="fila-entrevista__cama"><%= e.cama %></span>
+                    <span class="fila-entrevista__cama"><%= e.cama %><% if (e.servicio) { %> · <%= e.servicio %><% } %></span>
                     <span class="fila-entrevista__nombre"><%= e.nombre %></span>
                     <span class="fila-entrevista__detalle"><%= e.cedula %></span>
                     <% if (e.quien) { %><span class="fila-entrevista__quien"><%= e.quien %></span><% } %>
@@ -84,4 +84,4 @@
       <% } %>
     </section>
     <%- include('partes/dialogo') %>
-<%- include('partes/abajo', { scripts: ['/js/dialogo.js'] }) %>
+<%- include('partes/abajo', { scripts: ['/js/dialogo.js', '/js/avisos.js'] }) %>

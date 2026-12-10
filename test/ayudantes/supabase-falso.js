@@ -41,6 +41,14 @@ function crearSupabaseFalso(cuentas = []) {
         async getSession() {
           return { data: { session: sesion ? { access_token: tokenFalso() } : null }, error: null };
         },
+        // Cambia la contraseña de quien tiene la sesión (y la sesión sigue), como Supabase.
+        async updateUser({ password } = {}) {
+          const cuenta = sesion && !registro.sinSesion.has(sesion) ? buscar(sesion) : null;
+          if (!cuenta) return { data: { user: null }, error: { code: 'session_not_found', status: 403 } };
+          if (cuenta.contrasena === password) return { data: { user: null }, error: { code: 'same_password', status: 422 } };
+          cuenta.contrasena = password;
+          return { data: { user: { id: cuenta.id } }, error: null };
+        },
         async signOut({ scope } = {}) {
           registro.cierres.push(scope ?? 'global');
           if (registro.cierreFalla) return { error: { code: 'unexpected_failure', status: 500 } };

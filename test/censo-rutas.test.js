@@ -100,7 +100,7 @@ test('HU-04.2 · al confirmar se guardan solo los candidatos y se va a la revisi
   });
 });
 
-test('RNF-04 · CL-02 · a la base solo le llega lo permitido: ni entidad, ni médicos, ni siniestro, ni edad', async () => {
+test('RNF-04 · CL-02 · a la base solo le llega lo permitido: la entidad sí (enmienda 19); ni médicos, ni siniestro, ni edad', async () => {
   const { app, base } = preparar();
   const archivo = await censoDe47();
   await conServidor(app, async (servidor) => {
@@ -108,13 +108,14 @@ test('RNF-04 · CL-02 · a la base solo le llega lo permitido: ni entidad, ni m�
     await nav.subir('/censo/guardar', archivo);
   });
   const enviado = JSON.stringify(base.llamadas);
-  for (const prohibido of ['SEGUROS FICTICIOS', 'ASEGURADORA DE PRUEBA', 'EPS DE PRUEBA', 'MEDICO DE PRUEBA', 'edad', 'admision', 'siniestro', 'consumo', 'entidad']) {
+  for (const prohibido of ['MEDICO DE PRUEBA', 'edad', 'admision', 'siniestro', 'consumo']) {
     assert.ok(!enviado.includes(prohibido), `no debe llegar "${prohibido}"`);
   }
   for (const candidato of base.llamadas[0].filas) {
-    assert.deepEqual(Object.keys(candidato).sort(), ['cama', 'cedula', 'dias', 'fecha_ingreso', 'nombre', 'nombre_busqueda', 'orden', 'piso']);
+    assert.deepEqual(Object.keys(candidato).sort(), ['cama', 'cedula', 'dias', 'entidad', 'fecha_ingreso', 'nombre', 'nombre_busqueda', 'orden', 'piso']);
     assert.ok(candidato.dias === 0 || candidato.dias === 1);
   }
+  assert.ok(base.llamadas[0].filas.some((c) => c.entidad === 'ASEGURADORA DE PRUEBA SOAT'), 'la entidad llega tal como viene en el censo');
 });
 
 test('HU-04.3 · un archivo que no es .xlsx se rechaza con el mensaje exacto', async () => {

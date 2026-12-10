@@ -75,8 +75,9 @@ test('HU-03.1 · "Contraseña cambiada.": sigo dentro en este equipo y se cierra
     const hecho = await cambiar(nav, 'clave-ana-123', 'clave-ana-nueva');
     assert.equal(hecho.estado, 303);
     assert.equal(hecho.ubicacion, '/cuenta?aviso=cambiada');
-    assert.ok((await nav.get(hecho.ubicacion)).texto.includes('<p class="aviso aviso--exito" role="status">Contraseña cambiada.</p>'));
-    assert.deepEqual(falsas.llamadas.at(-1), { accion: 'contrasena', id: ANA, conservar: SESION_FALSA, temporal: false });
+    assert.ok((await nav.get(hecho.ubicacion)).texto.includes('<p class="aviso aviso--exito" role="status" data-flotante>Contraseña cambiada.</p>'));
+    // Con su propia sesión: con la llave del servidor, Supabase la sacaría también de este equipo.
+    assert.deepEqual(falsas.llamadas.at(-1), { accion: 'propia', id: ANA, conservar: SESION_FALSA });
     assert.equal((await nav.get('/buscar')).estado, 200, 'en este equipo sigo dentro');
 
     const vieja = crearNavegador(base);
@@ -154,7 +155,9 @@ test('HU-03.5 · HU-01.2 · con la contraseña temporal solo se llega a «Mi cue
     assert.ok(pagina.includes(`<p class="aviso" role="status">${TEMPORAL}</p>`));
     const menu = menuDe(pagina);
     assert.ok(!menu.includes('<a href='), 'el menú no tiene enlaces');
-    assert.ok(menu.includes('Cerrar sesión'));
+    // "Cerrar sesión" va junto al nombre, fuera del menú de páginas.
+    const cuentaEnLaBarra = pagina.slice(pagina.indexOf('<div class="barra__cuenta">'), pagina.indexOf('</header>'));
+    assert.ok(cuentaEnLaBarra.includes('TOMAS PRUEBA') && cuentaEnLaBarra.includes('Cerrar sesión'));
 
     for (const ruta of ['/', '/entrevistas', '/censo', '/revision', '/buscar', '/usuarios', `/usuarios/${ANA}/editar`]) {
       assert.equal((await nav.get(ruta)).ubicacion, '/cuenta', ruta);
@@ -175,7 +178,7 @@ test('HU-03.5 · HU-01.2 · con la contraseña temporal solo se llega a «Mi cue
     const hecho = await cambiar(nav, 'temporal-tomas', 'clave-tomas-propia');
     assert.equal(hecho.ubicacion, '/cuenta?aviso=cambiada');
     const despues = (await nav.get(hecho.ubicacion)).texto;
-    assert.ok(despues.includes('role="status">Contraseña cambiada.</p>'));
+    assert.ok(despues.includes('role="status" data-flotante>Contraseña cambiada.</p>'));
     assert.ok(!despues.includes(TEMPORAL));
     assert.ok(menuDe(despues).includes('<a href="/usuarios">Usuarios</a>'), 'el menú vuelve');
     assert.equal((await nav.get('/usuarios')).estado, 200, 'ya puede usar todo');

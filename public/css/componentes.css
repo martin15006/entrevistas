@@ -17,23 +17,122 @@
   text-decoration: none;
 }
 
-.navegacion ul {
+.barra__abrir + .marca{
+  margin-left: auto;
+}
+
+.icono {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.barra__abrir,
+.menu__cerrar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: var(--toque);
+  min-height: var(--toque);
+  padding: 0 0.75rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--acento);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.menu__cerrar {
+  padding: 0;
+  border-color: transparent;
+}
+
+/* Sin popover (navegadores viejos) el menú se ve siempre debajo de la barra y estos botones sobran. */
+@supports not selector(:popover-open) {
+
+  .barra__abrir,
+  .menu__cabeza {
+    display: none;
+  }
+}
+
+.menu {
+  flex-basis: 100%;
+}
+
+/* menu abierto por la izquierda */
+@supports selector(:popover-open) {
+
+  .menu {
+    flex-direction: column;
+    gap: 1rem;
+    inset: 0 auto 0 0;
+    width: min(18rem, 85vw);
+    height: auto;
+    margin: 0;
+    padding: 0.75rem 0.75rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    border-right: 1px solid var(--borde);
+    background: var(--superficie);
+    color: var(--texto);
+    box-shadow: 8px 0 24px rgb(0 0 0 / 15%);
+    transform: translateX(-100%);
+    transition:
+      transform 350ms cubic-bezier(0.32, 0.72, 0, 1),
+      display 350ms allow-discrete,
+      overlay 350ms allow-discrete;
+  }
+
+  .menu:popover-open{
+    display: flex;
+    transform: none;
+  }
+}
+
+@starting-style {
+  .menu:popover-open {
+    transform: translateX(-100%);
+  }
+}
+
+.menu::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+/* Con el panel abierto, la página de atrás no se mueve. */
+.con-menu:has(.menu:popover-open) {
+  overflow: hidden;
+}
+
+.menu__cabeza {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 0.75rem;
+}
+
+.menu__titulo {
+  margin: 0;
+  font-weight: 700;
+}
+
+.navegacion ul {
+  display: grid;
   gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.navegacion form {
-  margin: 0;
+  font-weight: 600;
 }
 
 .navegacion a,
 .enlace {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  width: 100%;
   min-height: var(--toque);
   padding: 0 0.75rem;
   border: 0;
@@ -41,19 +140,152 @@
   background: none;
   color: var(--acento);
   font: inherit;
+  text-align: left;
   text-decoration: none;
   cursor: pointer;
+  font-weight: 700;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
+/* El primer fondo es para los navegadores que no conocen color-mix. */
 .navegacion a[aria-current="page"] {
   background: var(--fondo);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--acento) 12%, var(--superficie));
+  font-weight: 700;
+}
+
+.barra__cuenta {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--borde);
+}
+
+.barra__usuario {
+  margin: 0;
+  padding: 0 0.75rem;
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.barra__cuenta form {
+  margin: 0;
+}
+
+/* Solo con mouse: en el celular el hover se queda pegado después de tocar. */
+@media (hover: hover) {
+
+  .navegacion a:not([aria-current="page"]):hover
+  {
+    background-color: var(--acento);
+    color: var(--acento-texto);
+  }
+
+  .enlace:hover{
+    background: var(--rojo);
+    color: var(--acento-texto)
+  
+  }
+
+  .barra__abrir:hover,
+  .menu__cerrar:hover {
+    background-color: var(--fondo);
+  }
+}
+
+/* En el computador el menú queda fijo a la izquierda y el botón "Menú" sobra. */
+@media (min-width: 60rem) {
+  .con-menu {
+    display: grid;
+    grid-template-columns: var(--ancho-menu) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .con-menu .barra {
+    position: sticky;
+    top: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 1rem;
+    height: 100vh;
+    height: 100dvh;
+    padding: 1rem 0.75rem;
+    border-right: 1px solid var(--borde);
+    border-bottom: 0;
+    overflow-y: auto;
+  }
+
+  .con-menu .marca {
+    margin-left: 0;
+    padding: 0 0.75rem;
+    font-size: 1.125rem;
+  }
+
+  .con-menu .barra__abrir,
+  .con-menu .menu__cabeza {
+    display: none;
+  }
+
+  .con-menu .menu {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1rem;
+    position: static;
+    inset: auto;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: none;
+    color: inherit;
+    transform: none;
+    box-shadow: none;
+    transition: none;
+  }
+
+  /* En una grilla, el margin auto encoge la caja al tamaño de su contenido; con width 100 % usa todo el ancho permitido. */
+  .con-menu .contenido {
+    width: 100%;
+    padding: 2rem 1.5rem;
+  }
+
+  .con-menu .aviso--flotante {
+    left: calc(var(--ancho-menu) + var(--espacio));
+  }
 }
 
 .contenido {
   max-width: 48rem;
   margin: 0 auto;
   padding: var(--espacio);
+}
+
+.contenido--amplio {
+  max-width: 80rem;
+}
+
+/* La caja blanca que envuelve cada módulo: el título, los filtros y la lista van adentro. */
+.caja {
+  padding: 1rem;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--superficie);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 4px 12px rgb(0 0 0 / 4%);
+}
+
+.caja h1 {
+  margin-top: 0;
+}
+
+@media (min-width: 40rem) {
+  .caja {
+    padding: 1.5rem;
+  }
 }
 
 .boton {
@@ -166,10 +398,11 @@
   background: var(--peligro);
 }
 
+/* Arriba de la pantalla, encima de todo: se ve sin importar dónde esté la página. */
 .aviso--flotante {
   position: fixed;
+  top: calc(var(--espacio) + env(safe-area-inset-top, 0px));
   right: var(--espacio);
-  bottom: calc(var(--espacio) + env(safe-area-inset-bottom, 0px));
   left: var(--espacio);
   z-index: 10;
   max-width: 46rem;

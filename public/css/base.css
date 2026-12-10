@@ -16,6 +16,8 @@
   --radio: 8px;
   --espacio: 1rem;
   --toque: 44px;
+  --ancho-menu: 15rem;
+  --rojo:red;  
 
   color: var(--texto);
   background: var(--fondo);

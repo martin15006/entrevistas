@@ -82,7 +82,7 @@ test('HU-10.1 · sin JavaScript, "Salió" lleva a una página que pregunta; GET 
     assert.deepEqual([marcar.estado, marcar.ubicacion], [303, `/entrevistas?salio=${e.id}`]);
     assert.deepEqual([e.estado, e.salioPor], ['salio', 'id-ana']);
     const vuelta = (await nav.get(marcar.ubicacion)).texto;
-    assert.ok(vuelta.includes('<p class="aviso aviso--exito" role="status">PACIENTE 3 PRUEBA pasó a «Salieron».</p>'));
+    assert.ok(vuelta.includes('<p class="aviso aviso--exito" role="status" data-flotante>PACIENTE 3 PRUEBA pasó a «Salieron».</p>'));
     assert.ok(vuelta.includes('Pendientes (0)'));
   });
 });

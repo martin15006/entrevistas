@@ -129,7 +129,7 @@ test('HU-06.7 · Beto confirma: sale del formulario con "[NOMBRE] pasó a «No e
     assert.deepEqual(json(respuesta), { ok: true, ir: '/entrevistas?rojo=501' });
     assert.deepEqual([candidato.decision, candidato.decidido_por], ['no_entrevistar', 'id-ana']);
     assert.ok(!base.entrevistas.has(candidato.clave), 'RN-07: la Pendiente se borró');
-    assert.ok((await beto.get('/entrevistas?rojo=501')).texto.includes('<p class="aviso aviso--exito" role="status">PACIENTE 3 PRUEBA pasó a «No entrevistar».</p>'));
+    assert.ok((await beto.get('/entrevistas?rojo=501')).texto.includes('<p class="aviso aviso--exito" role="status" data-flotante>PACIENTE 3 PRUEBA pasó a «No entrevistar».</p>'));
     assert.deepEqual(json(await ana.get('/pedidos/501', JSON_ACCEPT)), { estado: 'confirmado', texto: '🔴 PACIENTE 3 PRUEBA pasó a «No entrevistar».' });
     assert.equal(json(await beto.get(`/entrevistas/${entrevista.id}/estado`, JSON_ACCEPT)).ir, '/entrevistas?rojo=501');
   });
@@ -204,7 +204,7 @@ test('HU-06.7 · Ana retira el pedido; otra persona ve que ya hay uno; si Beto g
     const beto = await entrar(servidor, 'beto');
     await beto.get(`/entrevistas/${entrevista.id}`);
     const guardada = await beto.post(`/entrevistas/${entrevista.id}`, {
-      edad: '34', fecha_accidente: '2026-11-06', lugar: 'Calle 10', tipo_declaracion: 'C/M', relato: 'Lo de Beto.',
+      edad: '34', fecha_accidente: '2026-11-06', lugar: 'Calle 10', tipo_declaracion: 'C/M', relato: 'Lo de Beto.', placa_no_sabe: 'si',
     }, JSON_ACCEPT);
     assert.equal(guardada.estado, 200);
     assert.deepEqual(json(await ana.get('/pedidos/502', JSON_ACCEPT)), { estado: 'sin_efecto', texto: 'El pedido no siguió: la entrevista cambió mientras esperabas.' });

@@ -22,8 +22,8 @@ const cuentas = () => [
   { id: BETO, correo: 'beto@prueba.test', contrasena: 'clave-beto-123', perfil: { nombre: 'BETO PRUEBA', rol: 'usuario', activo: true } },
 ];
 
-function preparar() {
-  const falso = crearSupabaseFalso(cuentas());
+function preparar(lista = cuentas()) {
+  const falso = crearSupabaseFalso(lista);
   const falsas = crearCuentasFalsas(falso);
   // Beto ya hizo algo en la base: no se puede borrar.
   falsas.actividad.add(BETO);
@@ -50,10 +50,36 @@ async function entrar(base, correo, contrasena, pagina = '/usuarios') {
 const comoLuis = (base) => entrar(base, 'luis@prueba.test', 'clave-luis-123');
 const perfilDe = (falso, id) => falso.cuentas.find((c) => c.id === id)?.perfil ?? null;
 const filaDe = (html, nombre) => {
-  const inicio = html.indexOf(`<p class="usuarios__nombre">${nombre}</p>`);
+  // Sin cerrar la celda: en la fila propia, después del nombre viene "(tú)".
+  const inicio = html.indexOf(`<td class="usuarios__nombre">${nombre}`);
   assert.ok(inicio >= 0, `falta la fila de ${nombre}`);
-  return html.slice(inicio, html.indexOf('</li>', inicio));
+  return html.slice(inicio, html.indexOf('</tr>', inicio));
 };
+const celda = (titulo, valor) => `<td class="usuarios__dato" data-titulo="${titulo}">${valor}</td>`;
+
+test('enmienda 18 · mi cuenta va primero, con "(tú)", y las demás siguen por nombre', async () => {
+  const TU = ' <span class="usuarios__tu">(tú)</span></td>';
+  const nombres = (html) => [...html.matchAll(/<td class="usuarios__nombre">([^<]*)/g)].map((m) => m[1].trim());
+  const { app } = preparar();
+  await conServidor(app, async (base) => {
+    const luis = await comoLuis(base);
+    const lista = (await luis.get('/usuarios')).texto;
+    assert.deepEqual(nombres(lista), ['LUIS PRUEBA', 'ANA PRUEBA', 'BETO PRUEBA', 'EVA PRUEBA']);
+    assert.ok(lista.includes(`<td class="usuarios__nombre">LUIS PRUEBA${TU}`));
+    assert.equal(lista.split('(tú)').length - 1, 1, '"(tú)" solo en la fila propia');
+  });
+
+  // Si entra otra cuenta de administrador, la primera es la de ella.
+  const conAnaAdmin = cuentas().map((c) => (c.id === ANA ? { ...c, perfil: { ...c.perfil, rol: 'administrador' } } : c));
+  const otra = preparar(conAnaAdmin);
+  await conServidor(otra.app, async (base) => {
+    const ana = await entrar(base, 'ana@prueba.test', 'clave-ana-123');
+    const lista = (await ana.get('/usuarios')).texto;
+    assert.deepEqual(nombres(lista), ['ANA PRUEBA', 'BETO PRUEBA', 'EVA PRUEBA', 'LUIS PRUEBA']);
+    assert.ok(lista.includes(`<td class="usuarios__nombre">ANA PRUEBA${TU}`));
+    assert.equal(lista.split('(tú)').length - 1, 1, '"(tú)" solo en la fila propia');
+  });
+});
 
 test('HU-02.1 · el admin ve cada cuenta con nombre, correo, rol y estado', async () => {
   const { app } = preparar();
@@ -62,9 +88,17 @@ test('HU-02.1 · el admin ve cada cuenta con nombre, correo, rol y estado', asyn
     const pagina = await luis.get('/usuarios');
     assert.equal(pagina.estado, 200);
     const eva = filaDe(pagina.texto, 'EVA PRUEBA');
-    assert.ok(eva.includes('<p class="usuarios__correo">eva@prueba.test</p>'));
-    assert.ok(eva.includes('<p class="usuarios__datos">Usuario · Desactivada</p>'));
-    assert.ok(filaDe(pagina.texto, 'LUIS PRUEBA').includes('<p class="usuarios__datos">Administrador · Activa</p>'));
+    assert.ok(eva.includes('<td class="usuarios__correo">eva@prueba.test</td>'));
+    assert.ok(eva.includes(celda('Rol', 'Usuario')) && eva.includes(celda('Estado', 'Desactivada')));
+    const luisFila = filaDe(pagina.texto, 'LUIS PRUEBA');
+    assert.ok(luisFila.includes(celda('Rol', 'Administrador')) && luisFila.includes(celda('Estado', 'Activa')));
+    // Enmienda 17: una tabla con una columna por dato y por acción.
+    for (const columna of ['Nombre', 'Correo', 'Rol', 'Estado', 'Editar', 'Contraseña', 'Activar o desactivar', 'Borrar']) {
+      assert.ok(pagina.texto.includes(`<th scope="col">${columna}</th>`), `falta la columna ${columna}`);
+    }
+    // La propia no se desactiva ni se borra: esas dos casillas quedan vacías, pero están, para no correr las columnas.
+    assert.equal(luisFila.split('<td class="usuarios__accion">').length - 1, 4);
+    assert.equal(luisFila.split('<td class="usuarios__accion"></td>').length - 1, 2);
     assert.ok(pagina.texto.includes('<a class="boton" href="/usuarios/nueva" aria-label="Crear cuenta" data-modal'));
     assert.ok(pagina.texto.includes('data-etiqueta="Contraseña temporal" data-nombre="" data-rol="usuario">Crear cuenta</a>'));
     assert.equal(pagina.cabeceras.get('cache-control'), 'no-store', 'los correos no quedan en la caché');
@@ -260,8 +294,9 @@ test('HU-02.3 · "Cuenta creada." y la persona entra con su contraseña temporal
     assert.equal(creada.estado, 303);
     assert.equal(creada.ubicacion, '/usuarios?aviso=creada');
     const lista = (await luis.get(creada.ubicacion)).texto;
-    assert.ok(lista.includes('<p class="aviso aviso--exito" role="status">Cuenta creada.</p>'));
-    assert.ok(filaDe(lista, 'Nora Prueba').includes('Usuario · Activa'));
+    assert.ok(lista.includes('<p class="aviso aviso--exito" role="status" data-flotante>Cuenta creada.</p>'));
+    const filaNora = filaDe(lista, 'Nora Prueba');
+    assert.ok(filaNora.includes(celda('Rol', 'Usuario')) && filaNora.includes(celda('Estado', 'Activa')));
     assert.equal(falso.cuentas.at(-1).correo, 'nora@prueba.test');
 
     // RN-15: la contraseña la puso el administrador, así que es temporal.
@@ -316,7 +351,7 @@ test('HU-02.5 · cambiar nombre y rol: "Cambios guardados."', async () => {
     assert.ok(editar.includes('<option value="usuario" selected>Usuario</option>'));
     const guardado = await luis.post(`/usuarios/${ANA}/editar`, { nombre: 'ANA MARÍA PRUEBA', rol: 'administrador', confirmar: 'clave-luis-123' });
     assert.equal(guardado.ubicacion, '/usuarios?aviso=guardada');
-    assert.ok((await luis.get(guardado.ubicacion)).texto.includes('role="status">Cambios guardados.</p>'));
+    assert.ok((await luis.get(guardado.ubicacion)).texto.includes('role="status" data-flotante>Cambios guardados.</p>'));
     assert.deepEqual(perfilDe(falso, ANA), { nombre: 'ANA MARÍA PRUEBA', rol: 'administrador', activo: true });
   });
 });
@@ -332,7 +367,7 @@ test('HU-02.6 · desactivar pregunta con su texto, "Cuenta desactivada." y la pe
 
     const hecho = await luis.post(`/usuarios/${ANA}/desactivar`, { confirmar: 'clave-luis-123' });
     assert.equal(hecho.ubicacion, '/usuarios?aviso=desactivada');
-    assert.ok((await luis.get(hecho.ubicacion)).texto.includes('role="status">Cuenta desactivada.</p>'));
+    assert.ok((await luis.get(hecho.ubicacion)).texto.includes('role="status" data-flotante>Cuenta desactivada.</p>'));
     assert.equal(perfilDe(falso, ANA).activo, false);
 
     const siguiente = await ana.get('/buscar');
@@ -351,7 +386,7 @@ test('HU-02.7 · reactivar: "Cuenta reactivada." y entra con su contraseña de a
     assert.ok(fila.includes(`href="/usuarios/${EVA}/reactivar"`) && !fila.includes('/desactivar"'));
     const hecho = await luis.post(`/usuarios/${EVA}/reactivar`, { confirmar: 'clave-luis-123' });
     assert.equal(hecho.ubicacion, '/usuarios?aviso=reactivada');
-    assert.ok((await luis.get(hecho.ubicacion)).texto.includes('role="status">Cuenta reactivada.</p>'));
+    assert.ok((await luis.get(hecho.ubicacion)).texto.includes('role="status" data-flotante>Cuenta reactivada.</p>'));
     assert.equal(perfilDe(falso, EVA).activo, true);
     await entrar(base, 'eva@prueba.test', 'clave-eva-123', '/');
   });
@@ -366,7 +401,7 @@ test('HU-02.8 · borrar una cuenta sin actividad: pregunta, "Cuenta borrada." y 
     const hecho = await luis.post(`/usuarios/${EVA}/borrar`, { confirmar: 'clave-luis-123' });
     assert.equal(hecho.ubicacion, '/usuarios?aviso=borrada');
     const lista = (await luis.get(hecho.ubicacion)).texto;
-    assert.ok(lista.includes('role="status">Cuenta borrada.</p>'));
+    assert.ok(lista.includes('role="status" data-flotante>Cuenta borrada.</p>'));
     assert.ok(!lista.includes('EVA PRUEBA'));
     assert.equal(perfilDe(falso, EVA), null);
   });
@@ -397,8 +432,8 @@ test('HU-02.9 · restablecer: "Contraseña cambiada. Dásela a [nombre] en perso
     assert.ok((await luis.get(`/usuarios/${ANA}/contrasena`)).texto.includes('<span class="campo__nombre">Contraseña temporal nueva</span>'));
     const hecho = await luis.post(`/usuarios/${ANA}/contrasena`, { contrasena: 'temporal-nueva', confirmar: 'clave-luis-123' });
     assert.equal(hecho.ubicacion, `/usuarios?aviso=contrasena&id=${ANA}`);
-    assert.ok((await luis.get(hecho.ubicacion)).texto.includes('role="status">Contraseña cambiada. Dásela a ANA PRUEBA en persona.</p>'));
-    assert.deepEqual(falsas.llamadas.at(-1), { accion: 'contrasena', id: ANA, conservar: null, temporal: true });
+    assert.ok((await luis.get(hecho.ubicacion)).texto.includes('role="status" data-flotante>Contraseña cambiada. Dásela a ANA PRUEBA en persona.</p>'));
+    assert.deepEqual(falsas.llamadas.at(-1), { accion: 'contrasena', id: ANA });
 
     assert.equal((await ana.get('/buscar')).ubicacion, '/login', 'en su siguiente acción le pide iniciar sesión');
     const vieja = await intentarEntrar(base, 'ana@prueba.test', 'clave-ana-123');
@@ -412,10 +447,16 @@ test('HU-02.9 · restablecer la propia: sigo dentro en este equipo y se cierran 
   const { app, falsas } = preparar();
   await conServidor(app, async (base) => {
     const luis = await comoLuis(base);
+    // La misma que ya tenía: Supabase no la acepta.
+    const igual = await luis.post(`/usuarios/${LUIS}/contrasena`, { contrasena: 'clave-luis-123', confirmar: 'clave-luis-123' });
+    assert.equal(igual.estado, 400);
+    assert.ok(igual.texto.includes('role="alert">La contraseña nueva debe ser distinta de la actual.</p>'));
+
     const hecho = await luis.post(`/usuarios/${LUIS}/contrasena`, { contrasena: 'temporal-luis', confirmar: 'clave-luis-123' });
     assert.equal(hecho.ubicacion, `/usuarios?aviso=contrasena&id=${LUIS}`);
-    assert.deepEqual(falsas.llamadas.at(-1), { accion: 'contrasena', id: LUIS, conservar: SESION_FALSA, temporal: false });
-    assert.equal((await luis.get('/usuarios')).estado, 200, 'la propia no queda temporal');
+    // Con su propia sesión: con la llave del servidor, Supabase lo sacaría también de este equipo.
+    assert.deepEqual(falsas.llamadas.at(-1), { accion: 'propia', id: LUIS, conservar: SESION_FALSA });
+    assert.equal((await luis.get('/usuarios')).estado, 200, 'sigue dentro y la propia no queda temporal');
   });
 });
 

@@ -41,6 +41,7 @@ create table public.candidatos (
   cama         text not null check (char_length(cama) <= 80),
   dias         smallint not null check (dias in (0, 1)),
   orden        integer not null check (orden > 0),
+  entidad text check (char_length(entidad) <= 120),
   decision     text check (decision in ('entrevistar', 'no_entrevistar')),
   decidido_por uuid references public.perfiles (id),
   decidido_en  timestamptz,
@@ -391,6 +392,7 @@ begin
   new.censo_id := old.censo_id;   new.estancia_id := old.estancia_id;
   new.piso := old.piso;           new.cama := old.cama;
   new.dias := old.dias;           new.orden := old.orden;
+  new.entidad := old.entidad;
 
   -- Se puede cambiar de color, pero una decisión no vuelve a quedar sin decidir.
   if new.decision is distinct from old.decision then
@@ -651,9 +653,9 @@ begin
 
   -- Los candidatos de este censo: los que ya estaban (con su decisión) no se tocan.
   with nuevos as (
-    insert into public.candidatos (censo_id, estancia_id, piso, cama, dias, orden)
-    select v_censo, e.id, f.piso, f.cama, f.dias, f.orden
-    from jsonb_to_recordset(p_filas) as f(cedula text, fecha_ingreso date, piso text, cama text, dias smallint, orden integer)
+    insert into public.candidatos (censo_id, estancia_id, piso, cama, dias, orden, entidad)
+    select v_censo, e.id, f.piso, f.cama, f.dias, f.orden, nullif(f.entidad, '')
+    from jsonb_to_recordset(p_filas) as f(cedula text, fecha_ingreso date, piso text, cama text, dias smallint, orden integer, entidad text)
     join public.estancias e on e.cedula = f.cedula and e.fecha_ingreso = f.fecha_ingreso
     on conflict (censo_id, estancia_id) do nothing
     returning 1
@@ -725,7 +727,7 @@ begin
     'candidatos', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', c.id, 'piso', c.piso, 'cama', c.cama, 'dias', c.dias, 'orden', c.orden,
-        'cedula', e.cedula, 'nombre', e.nombre,
+        'cedula', e.cedula, 'nombre', e.nombre, 'entidad', c.entidad,
         'por_revisar', public.por_revisar(c.estancia_id, v_fecha, c.decision),
         'decision', c.decision, 'decidido_por', pd.nombre, 'decidido_en', c.decidido_en,
         'entrevista_hecha', coalesce(i.candidato_id = c.id and i.estado = 'entrevistado', false),
@@ -1928,3 +1930,6 @@ as $$
 $$;
 revoke execute on function public.marcar_contrasena_temporal(uuid, boolean) from public, anon, authenticated;
 grant execute on function public.marcar_contrasena_temporal(uuid, boolean) to service_role;
+
+-- 14. La placa o «No sabe» es obligatoria para una entrevista hecha. "not valid": las ya guardadas sin placa no se revisan, pero sí al corregirlas.
+alter table public.entrevistas add constraint entrevistas_placa_o_no_sabe check (estado <> 'entrevistado' or placa is not null or placa_no_sabe) not valid;

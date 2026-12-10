@@ -20,15 +20,25 @@ test('HU-09.2 · los campos y los 7 tipos de declaración, en el orden del SRS (
   assert.deepEqual(TIPOS_DE_DECLARACION.map((t) => t.valor), ['C/M', 'P/M', 'C/A', 'P/A', 'PEATON', 'CICLISTA', 'OTRO'], 'como los guarda la base');
 });
 
-test('HU-09.4 · RN-10 · con los 5 obligatorios se puede guardar, y los opcionales vacíos quedan en null', () => {
-  const { datos, primero } = validarEntrevista({
-    edad: '0', fecha_accidente: HOY, lugar: ' Vía  al mar ', tipo_declaracion: 'PEATON', relato: 'Lo atropellaron.',
-  }, HOY);
+test('HU-09.4 · RN-10 · con los 6 obligatorios (la placa o "No sabe", enmienda 19) se puede guardar, y los opcionales vacíos quedan en null', () => {
+  const minimos = { edad: '0', fecha_accidente: HOY, lugar: ' Vía  al mar ', tipo_declaracion: 'PEATON', relato: 'Lo atropellaron.' };
+  const { datos, primero } = validarEntrevista({ ...minimos, placa_no_sabe: 'si' }, HOY);
   assert.equal(primero, null);
   assert.deepEqual(datos, {
     edad: 0, fecha_accidente: HOY, hora_accidente: null, lugar: 'Vía al mar', direccion: null, telefono: null,
-    tipo_declaracion: 'PEATON', relato: 'Lo atropellaron.', placa: null, placa_no_sabe: false,
+    tipo_declaracion: 'PEATON', relato: 'Lo atropellaron.', placa: null, placa_no_sabe: true,
   });
+
+  const conPlaca = validarEntrevista({ ...minimos, placa: 'abc 12d' }, HOY);
+  assert.equal(conPlaca.primero, null);
+  assert.equal(conPlaca.datos.placa, 'ABC12D');
+  assert.equal(conPlaca.datos.placa_no_sabe, false);
+
+  // Sin placa y sin "No sabe" ya no se guarda.
+  const sinPlaca = validarEntrevista(minimos, HOY);
+  assert.equal(sinPlaca.datos, null);
+  assert.deepEqual(sinPlaca.errores, { placa: 'faltaDato' });
+  assert.equal(sinPlaca.primero, 'placa');
 });
 
 test('HU-09.5 · cada obligatorio que falta dice "Falta este dato." y se baja al PRIMERO', () => {
@@ -36,6 +46,7 @@ test('HU-09.5 · cada obligatorio que falta dice "Falta este dato." y se baja al
   assert.equal(datos, null, 'no se guarda nada');
   assert.deepEqual(errores, {
     edad: 'faltaDato', fecha_accidente: 'faltaDato', lugar: 'faltaDato', tipo_declaracion: 'faltaDato', relato: 'faltaDato',
+    placa: 'faltaDato',
   });
   assert.equal(primero, 'edad');
   assert.equal(validarEntrevista(completa({ lugar: '', relato: '' }), HOY).primero, 'lugar', 'en el orden del formulario');

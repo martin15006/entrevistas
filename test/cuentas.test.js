@@ -136,18 +136,39 @@ test('HU-02.3,4 · crear: correo repetido no deja nada; si el perfil no se guard
   assert.deepEqual(sinPermiso.llamadas.at(-1), ['deleteUser', 'nuevo']);
 });
 
-test('HU-02.9 · HU-03.1 · RN-15 · restablecer cierra las sesiones menos la que se conserva; la temporal se marca antes y se quita después', async () => {
+test('HU-02.9 · RN-15 · la de otra persona: se marca temporal antes, se cambia con la llave del servidor y se le cierran todas las sesiones', async () => {
   const admin = adminFalso();
-  await crearDatosDeCuentas(admin).restablecerContrasena('ana', 'temporal2', null, true);
-  await crearDatosDeCuentas(admin).restablecerContrasena('luis', 'temporal3', 'sesion-de-luis');
+  await crearDatosDeCuentas(admin).restablecerContrasena('ana', 'temporal2');
   assert.deepEqual(admin.llamadas, [
     ['rpc', 'marcar_contrasena_temporal', { p_cuenta: 'ana', p_temporal: true }],
     ['updateUserById', 'ana', ['password']],
     ['rpc', 'cerrar_otras_sesiones', { p_cuenta: 'ana', p_conservar: null }],
-    ['updateUserById', 'luis', ['password']],
+  ]);
+});
+
+test('HU-03.1 · HU-02.9 · la propia se cambia con la sesión de quien la cambia (nunca con la llave del servidor) y deja de ser temporal', async () => {
+  const admin = adminFalso();
+  const sesion = { auth: { updateUser: async (datos) => { admin.llamadas.push(['updateUser', Object.keys(datos)]); return { error: null }; } } };
+  assert.equal(await crearDatosDeCuentas(admin).cambiarMiContrasena(sesion, 'luis', 'nueva-luis-1', 'sesion-de-luis'), 'ok');
+  assert.deepEqual(admin.llamadas, [
+    ['updateUser', ['password']],
     ['rpc', 'cerrar_otras_sesiones', { p_cuenta: 'luis', p_conservar: 'sesion-de-luis' }],
     ['rpc', 'marcar_contrasena_temporal', { p_cuenta: 'luis', p_temporal: false }],
   ]);
+
+  // Sin el id de esta sesión no se cierra nada a mano: si no, también caería la de este equipo.
+  const sinId = adminFalso();
+  const otra = { auth: { updateUser: async () => ({ error: null }) } };
+  await crearDatosDeCuentas(sinId).cambiarMiContrasena(otra, 'luis', 'nueva-luis-1', null);
+  assert.deepEqual(sinId.llamadas, [['rpc', 'marcar_contrasena_temporal', { p_cuenta: 'luis', p_temporal: false }]]);
+
+  const repetida = adminFalso();
+  const misma = { auth: { updateUser: async () => ({ error: { code: 'same_password' } }) } };
+  assert.equal(await crearDatosDeCuentas(repetida).cambiarMiContrasena(misma, 'luis', 'la-de-siempre', 'sesion-de-luis'), 'igual');
+  assert.deepEqual(repetida.llamadas, [], 'si no cambió, no toca nada más');
+
+  const caida = { auth: { updateUser: async () => ({ error: { code: 'reauthentication_needed' } }) } };
+  await assert.rejects(() => crearDatosDeCuentas(adminFalso()).cambiarMiContrasena(caida, 'luis', 'nueva-luis-1', null));
 });
 
 test('HU-03.1,3 · Mi cuenta: textos de los errores, en orden, con sus límites (7 y 8, 72 y 73)', () => {

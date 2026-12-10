@@ -114,11 +114,31 @@ test('base · lo vacío tiene su aviso: sin pendientes, sin hechas y sin salidas
   assert.equal(armar(null, { pestana: 'salieron' }).dia.fecha, HOY, 'el día es hoy');
 });
 
+test('HU-08.3 · enmienda 19 · "Entrevistados" y "Salieron" son una sola lista, de la más reciente a la más antigua', () => {
+  for (const pestana of ['entrevistados', 'salieron']) {
+    const vista = armar(resultado({
+      [pestana]: [
+        hecha(1, 'UCI', { en: '2026-11-12T13:00:00Z' }),
+        hecha(2, 'Observacion', { en: '2026-11-12T15:30:00Z' }),
+        hecha(3, 'UCI', { en: '2026-11-12T14:10:00Z' }),
+        // A la misma hora que la 2: primero la de id mayor.
+        hecha(4, 'UCI', { en: '2026-11-12T15:30:00Z' }),
+      ],
+    }), { pestana });
+    assert.equal(vista.grupos.length, 1, `${pestana}: sin grupos por servicio`);
+    assert.equal(vista.grupos[0].titulo, null, `${pestana}: sin título`);
+    assert.deepEqual(vista.grupos[0].candidatos.map((c) => c.id), [4, 2, 3, 1], pestana);
+    assert.equal(vista.grupos[0].candidatos[1].servicio, 'Observacion', 'cada fila lleva su servicio');
+  }
+  assert.equal(armar(resultado({ pendientes: [pendiente(1, 'UCI')] })).grupos[0].titulo, 'UCI · 1', 'Pendientes sigue por servicio (RN-09)');
+});
+
 test('HU-11.1 · enmienda 9 · cada Entrevistado tiene "Corregir" mientras la base diga que se puede; después, el aviso', () => {
   const vista = armar(resultado({
     entrevistados: [hecha(7, 'UCI', { puede_corregir: true }), hecha(8, 'UCI', { puede_corregir: false }), hecha(9, 'UCI')],
   }), { pestana: 'entrevistados' });
-  const [siete, ocho, nueve] = vista.grupos[0].candidatos;
+  const conId = (id) => vista.grupos[0].candidatos.find((c) => c.id === id);
+  const [siete, ocho, nueve] = [conId(7), conId(8), conId(9)];
   assert.deepEqual([siete.corregir, siete.bloqueado], ['/entrevistas/7/corregir', null]);
   assert.deepEqual([ocho.corregir, ocho.bloqueado], [null, 'Ya no se puede corregir.']);
   assert.deepEqual([nueve.corregir, nueve.bloqueado], [null, 'Ya no se puede corregir.'], 'si la base no lo dice, no se puede');

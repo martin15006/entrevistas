@@ -191,6 +191,8 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
               por: await nombreDe(pedido.pedidoPor), para: await nombreDe(pedido.para),
             } : null,
             id: c.id, piso: c.piso, cama: c.cama, dias: c.dias, orden: c.orden, cedula: c.cedula, nombre: c.nombre,
+            // Como la base: una entidad vacía se guarda como null.
+            entidad: c.entidad || null,
             por_revisar: porRevisar(c.clave, censo.fecha, c.decision),
             decision: c.decision, decidido_por: await nombreDe(c.decidido_por), decidido_en: c.decidido_en,
             entrevista_hecha: entrevista?.candidatoId === c.id && entrevista.estado === 'entrevistado',

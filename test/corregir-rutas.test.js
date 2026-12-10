@@ -99,7 +99,7 @@ test('HU-11.1 · al guardar: "Cambios guardados." en Entrevistados de ese día, 
     assert.equal(hecha.version, 3);
 
     const vuelta = (await nav.get(ir)).texto;
-    assert.ok(vuelta.includes('<p class="aviso aviso--exito" role="status">Cambios guardados.</p>'));
+    assert.ok(vuelta.includes('<p class="aviso aviso--exito" role="status" data-flotante>Cambios guardados.</p>'));
     for (const otro of [String(pendiente.id), '999999', 'abc', '1']) {
       assert.ok(!(await nav.get(`/entrevistas?pestana=entrevistados&corregida=${otro}`)).texto.includes('Cambios guardados.'), otro);
     }
@@ -120,6 +120,10 @@ test('HU-11.1 · las mismas validaciones de HU-09: no se guarda nada y cada camp
     const faltan = await corregir(nav, hecha, { edad: '', relato: '   ' });
     assert.equal(faltan.estado, 422);
     assert.deepEqual(json(faltan), { errores: { edad: 'Falta este dato.', relato: 'Falta este dato.' }, primero: 'edad' });
+    // Enmienda 19: al corregir tampoco se puede dejar la placa vacía sin "No sabe".
+    const sinPlaca = await corregir(nav, hecha, { placa: '' });
+    assert.equal(sinPlaca.estado, 422);
+    assert.deepEqual(json(sinPlaca), { errores: { placa: 'Falta este dato.' }, primero: 'placa' });
     const fuera = json(await corregir(nav, hecha, { telefono: '123', fecha_accidente: '2026-11-08' }));
     assert.deepEqual(fuera.errores, { fecha_accidente: 'La fecha del accidente no puede ser posterior a hoy.', telefono: 'El teléfono debe tener entre 7 y 10 números.' });
     assert.equal(base.correcciones.length, 0, 'ni llegó a la base');

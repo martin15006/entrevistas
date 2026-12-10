@@ -115,6 +115,9 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron: las hechas HOY, cada un
     assert.ok(hechas.includes('<span class="fila-entrevista__quien">Censo del 05/11/2026 · BETO PRUEBA · 08:00</span>'), 'hecha hoy, con su censo');
     assert.ok(!hechas.includes('PACIENTE 3 PRUEBA'), 'la del 06/11 se hizo otro día');
     assert.ok(!hechas.includes('<a class="fila-entrevista"'), 'la fila de una hecha no abre el formulario de llenar');
+    // Enmienda 19: una sola lista, sin títulos de servicio; el servicio va en la fila.
+    assert.ok(!hechas.includes('class="grupo__titulo"'), 'sin títulos de servicio');
+    assert.ok(hechas.includes('<span class="fila-entrevista__cama">Cama 1 · UCI</span>'));
     assert.ok(hechas.includes(`<a class="boton boton--secundario fila-entrevista__accion" href="/entrevistas/${deHoy.id}/corregir">Corregir</a>`));
 
     const delSeis = (await nav.get('/entrevistas?pestana=entrevistados&dia=2026-11-06')).texto;

@@ -59,13 +59,24 @@ function crearCuentasFalsas(falso) {
       return 'ok';
     },
 
-    async restablecerContrasena(id, contrasena, conservar = null, temporal = false) {
-      llamadas.push({ accion: 'contrasena', id, conservar, temporal });
+    // Como Supabase: cambiarla con la llave del servidor cierra todas las sesiones de esa cuenta.
+    async restablecerContrasena(id, contrasena) {
+      llamadas.push({ accion: 'contrasena', id });
       const cuenta = cuentas.find((x) => x.id === id);
       cuenta.contrasena = contrasena;
-      if (cuenta.perfil) cuenta.perfil.contrasena_temporal = temporal;
-      // En el falso hay una sola sesión por cuenta: conservar = la de este equipo sigue.
-      if (!conservar) registro.sinSesion.add(id);
+      if (cuenta.perfil) cuenta.perfil.contrasena_temporal = true;
+      registro.sinSesion.add(id);
+    },
+
+    // Con la sesión de quien la cambia: la de este equipo sigue.
+    async cambiarMiContrasena(sesion, id, contrasena, conservar = null) {
+      llamadas.push({ accion: 'propia', id, conservar });
+      const { error } = await sesion.auth.updateUser({ password: contrasena });
+      if (error?.code === 'same_password') return 'igual';
+      if (error) throw error;
+      const cuenta = cuentas.find((x) => x.id === id);
+      if (cuenta.perfil) cuenta.perfil.contrasena_temporal = false;
+      return 'ok';
     },
   };
 

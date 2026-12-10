@@ -104,6 +104,30 @@ test('HU-05.2 · "Por revisar" agrupa por servicio con conteo, y cada uno trae c
   });
 });
 
+test('HU-05.2 · enmienda 19 · cada candidato muestra su entidad; si el censo no la trae, no sale la línea', async () => {
+  const { app, sembrar, candidato } = preparar();
+  await sembrar('2026-11-06', [
+    { ...paciente(3, 'Observacion'), entidad: 'ASEGURADORA DE PRUEBA SOAT' },
+    { ...paciente(4, 'UCI'), entidad: '' },
+  ]);
+  const c = candidato('2026-11-06', '991003');
+  await conServidor(app, async (servidor) => {
+    const nav = await entrar(servidor);
+    const { texto } = await nav.get('/revision');
+    const entidad = '<p class="candidato__entidad"><span class="candidato__rotulo">Entidad:</span> ASEGURADORA DE PRUEBA SOAT</p>';
+    assert.ok(texto.includes(entidad));
+    assert.ok(texto.indexOf(entidad) > texto.indexOf('991003 · '), 'debajo de la cédula');
+    assert.equal(cuantos(texto, /class="candidato__entidad"/g), 1, 'el de UCI no tiene entidad: no sale la línea');
+
+    // También en "Ya revisados".
+    const decidido = await decidir(nav, { candidato: String(c.id), decision: 'entrevistar', desde: '', dia: '2026-11-06' });
+    assert.equal(decidido.estado, 200);
+    const despues = (await nav.get('/revision')).texto;
+    const revisados = despues.slice(despues.indexOf('<details class="revisados"'));
+    assert.ok(revisados.includes(entidad));
+  });
+});
+
 test('HU-05.4 · un censo sin candidatos lo dice', async () => {
   const { app, sembrar } = preparar();
   await sembrar('2026-11-06', []);

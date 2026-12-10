@@ -23,10 +23,12 @@
   let quietoHasta = 0;
   const temporizadores = new Map();
 
-  function mostrar(elemento, texto, segundos) {
+  // Los avisos de éxito se van a los 5 segundos; los de error duran 10, para alcanzar a leer qué pasó.
+  function mostrar(elemento, texto) {
     clearTimeout(temporizadores.get(elemento));
     elemento.hidden = !texto;
     elemento.textContent = texto || '';
+    const segundos = elemento === estado ? 5 : 10;
     if (texto) temporizadores.set(elemento, setTimeout(() => mostrar(elemento, ''), segundos * 1000));
   }
 
@@ -89,7 +91,7 @@
       if (respuesta.ok && datos.estado && datos.estado !== 'pendiente') {
         vigilados.delete(direccion);
         await refrescarLista();
-        if (datos.texto) mostrar(datos.estado === 'cancelado' || datos.estado === 'sin_efecto' ? aviso : estado, datos.texto, 10);
+        if (datos.texto) mostrar(datos.estado === 'cancelado' || datos.estado === 'sin_efecto' ? aviso : estado, datos.texto);
         return;
       }
     } catch {
@@ -151,18 +153,18 @@
       enfocarCerca(indice);
 
       if (respuesta.ok && datos.pedido) {
-        mostrar(estado, datos.pedido.texto || '', 10);
+        mostrar(estado, datos.pedido.texto || '');
       } else if (respuesta.ok && esRetirar && datos.texto) {
-        mostrar(['confirmado', 'vencido'].includes(datos.resultado) ? estado : aviso, datos.texto, 10);
+        mostrar(['confirmado', 'vencido'].includes(datos.resultado) ? estado : aviso, datos.texto);
       } else if (respuesta.ok && datos.ok && esDecidir) {
         const nombre = paciente?.dataset.nombre || '';
-        mostrar(estado, `${ICONOS[decision] || ''} ${nombre} ${textoListo}`.trim(), 5);
+        mostrar(estado, `${ICONOS[decision] || ''} ${nombre} ${textoListo}`.trim());
       } else if (!respuesta.ok) {
-        mostrar(aviso, datos.error || textoConexion, 10);
+        mostrar(aviso, datos.error || textoConexion);
       }
     } catch {
       for (const boton of botones) boton.disabled = false;
-      mostrar(aviso, textoConexion, 10);
+      mostrar(aviso, textoConexion);
     } finally {
       ocupado = false;
       pagina.setAttribute('aria-busy', 'false');

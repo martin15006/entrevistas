@@ -213,7 +213,7 @@ test('HU-09.4 · HU-09.7 · con lo obligatorio, se guarda, pasa a Entrevistado y
     });
 
     const pendientes = (await nav.get('/entrevistas?guardada=1')).texto;
-    assert.ok(pendientes.includes('<p class="aviso aviso--exito" role="status">Entrevista guardada.</p>'));
+    assert.ok(pendientes.includes('<p class="aviso aviso--exito" role="status" data-flotante>Entrevista guardada.</p>'));
     assert.ok(pendientes.includes('Pendientes (0)'));
     assert.ok((await nav.get('/entrevistas?pestana=entrevistados')).texto.includes('Censo del 06/11/2026 · ANA PRUEBA · 10:00'), 'enmienda 5: hecha hoy');
   });

@@ -98,7 +98,8 @@ function filasDeCasosBorde(fecha) {
   ];
 }
 
-async function escribirCenso(filas, { fecha = '2026-11-06', sinFecha = false, filaEncabezados = 3 } = {}) {
+/** sinColumnas deja en blanco esos encabezados, como un censo que no trae esa columna. */
+async function escribirCenso(filas, { fecha = '2026-11-06', sinFecha = false, filaEncabezados = 3, sinColumnas = [] } = {}) {
   const libro = new ExcelJS.Workbook();
   const hoja = libro.addWorksheet('Censo Consolidado');
 
@@ -107,7 +108,7 @@ async function escribirCenso(filas, { fecha = '2026-11-06', sinFecha = false, fi
     ? 'Censo Consolidado de Camas'
     : `Censo Consolidado de Camas - Generado el: ${dia}/${mes}/${anio}`;
   hoja.mergeCells('A1:L1');
-  hoja.getRow(filaEncabezados).values = ENCABEZADOS;
+  hoja.getRow(filaEncabezados).values = ENCABEZADOS.map((encabezado) => (sinColumnas.includes(encabezado.trim()) ? '' : encabezado));
 
   filas.forEach((f, indice) => {
     hoja.getRow(filaEncabezados + 1 + indice).values = [

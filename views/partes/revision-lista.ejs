@@ -42,6 +42,7 @@
                   <p class="candidato__cama"><%= c.cama %></p>
                   <p class="candidato__nombre"><%= c.nombre %></p>
                   <p class="candidato__detalle"><%= c.cedula %> · <span class="candidato__dia"><%= c.dia %></span></p>
+                  <% if (c.entidad) { %><p class="candidato__entidad"><span class="candidato__rotulo">Entidad:</span> <%= c.entidad %></p><% } %>
                   <% if (c.avisoRojo) { %>
                     <p class="candidato__aviso"><%= c.avisoRojo %></p>
                   <% } %>
@@ -68,6 +69,7 @@
                     <p class="candidato__cama"><%= c.cama %></p>
                     <p class="candidato__nombre"><%= c.nombre %></p>
                     <p class="candidato__detalle"><%= c.cedula %> · <span class="candidato__dia"><%= c.dia %></span></p>
+                    <% if (c.entidad) { %><p class="candidato__entidad"><span class="candidato__rotulo">Entidad:</span> <%= c.entidad %></p><% } %>
                     <p class="candidato__decision"><%= c.icono %> <%= c.etiqueta %><% if (c.quien) { %> · <%= c.quien %><% } %></p>
                     <% if (c.enCurso) { %>
                       <p class="candidato__en-curso"><%= c.enCurso %></p>

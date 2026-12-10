@@ -223,6 +223,19 @@ test('CL-02 · guardar_censo solo lee de cada fila los datos permitidos', () => 
   assert.deepEqual([...new Set(columnas)].sort(), ['cama', 'cedula', 'dias', 'fecha_ingreso', 'nombre', 'nombre_busqueda', 'orden', 'piso']);
 });
 
+const SQL18_SIN_COMENTARIOS = leer('database', '18-entidad-y-placa.sql').split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
+
+test('CL-02 · enmienda 19 · el 18 guarda la entidad (hasta 120) y nada más del censo; nadie la cambia después', () => {
+  assert.match(SQL18_SIN_COMENTARIOS, /alter table public\.candidatos add column if not exists entidad text check \(char_length\(entidad\) <= 120\);/);
+  const columnas = [...SQL18_SIN_COMENTARIOS.matchAll(/as f\(([^)]*)\)/g)]
+    .flatMap((m) => m[1].split(',').map((c) => c.trim().split(' ')[0]));
+  assert.deepEqual([...new Set(columnas)].sort(), ['cama', 'cedula', 'dias', 'entidad', 'fecha_ingreso', 'nombre', 'nombre_busqueda', 'orden', 'piso']);
+  assert.match(SQL18_SIN_COMENTARIOS, /nullif\(f\.entidad, ''\)/, 'una entidad vacía queda en null');
+  assert.match(SQL18_SIN_COMENTARIOS, /new\.entidad := old\.entidad;/, 'el guardia no deja cambiarla');
+  assert.match(SQL18_SIN_COMENTARIOS, /'nombre', e\.nombre, 'entidad', c\.entidad,/, 'la revisión la devuelve');
+  assert.doesNotMatch(SQL18_SIN_COMENTARIOS.toLowerCase(), /medico|siniestro|consumo|admision/);
+});
+
 const SQL06 = leer('database', '06-revision.sql');
 const SQL06_SIN_COMENTARIOS = SQL06.split('\n').map((linea) => linea.replace(/--.*$/, '')).join('\n');
 const FUNCIONES_06 = { por_revisar: 'bigint, date, text', revision_del_censo: 'date', decidir_candidato: 'bigint, text, text' };

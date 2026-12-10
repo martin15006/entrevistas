@@ -1,7 +1,7 @@
 <%# El campo no se guarda en el navegador: en un PC compartido no quedan cédulas sugeridas. -%>
 <% const v = locals.vista; const t = locals.textos; -%>
 <%- include('partes/arriba', { titulo: 'Buscar', pagina: 'buscar', estilos: ['buscar'] }) %>
-    <section class="buscar" aria-labelledby="titulo-buscar">
+    <section class="buscar caja" aria-labelledby="titulo-buscar">
       <h1 id="titulo-buscar">Buscar</h1>
 
       <form class="buscar__formulario" id="buscar-formulario" method="post" action="/buscar" role="search"

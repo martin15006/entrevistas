@@ -82,15 +82,26 @@ test('HU-04.1 · el resumen cuenta pacientes y candidatos para revisar', async (
   assert.deepEqual(resumirCenso(censo), { pacientes: 5, paraRevisar: 3 });
 });
 
-test('RNF-04 · CL-02 · de cada fila solo salen servicio, cama, cédula, nombre, fecha de ingreso y días', async () => {
+test('RNF-04 · CL-02 · de cada fila solo salen servicio, cama, cédula, nombre, fecha de ingreso, días y entidad', async () => {
   const censo = await leerCenso(await escribirCenso(inventarFilas({ cantidad: 20 })));
   for (const f of censo.filas) {
-    assert.deepEqual(Object.keys(f), ['fila', 'piso', 'cama', 'cedula', 'nombre', 'fechaIngreso', 'dias']);
+    assert.deepEqual(Object.keys(f), ['fila', 'piso', 'cama', 'cedula', 'nombre', 'fechaIngreso', 'dias', 'entidad']);
   }
+  assert.ok(censo.filas.some((f) => f.entidad === 'SEGUROS FICTICIOS S.A.'), 'la entidad sale tal como viene (enmienda 19)');
   const todo = JSON.stringify(censo);
-  for (const ignorado of ['SEGUROS FICTICIOS', 'ASEGURADORA DE PRUEBA', 'EPS DE PRUEBA', 'MEDICO DE PRUEBA']) {
+  for (const ignorado of ['MEDICO DE PRUEBA', '900001', '123456']) {
     assert.equal(todo.includes(ignorado), false, `"${ignorado}" no debería salir del censo`);
   }
+});
+
+test('HU-05.2 · enmienda 19 · un censo sin la columna "Entidad" se lee igual, con la entidad vacía; y una larga se corta en 120', async () => {
+  const sinEntidad = inventarFilas({ cantidad: 3 }).map(({ entidad, ...resto }) => resto);
+  const leido = await leerCenso(await escribirCenso(sinEntidad, { sinColumnas: ['Entidad'] }));
+  assert.equal(leido.filas.length, 3);
+  assert.ok(leido.filas.every((f) => f.entidad === ''));
+
+  const larga = await leerCenso(await escribirCenso([fila({ entidad: `  ${'E'.repeat(130)}  ` })]));
+  assert.equal(larga.filas[0].entidad, 'E'.repeat(120));
 });
 
 async function censoConCasosBorde() {

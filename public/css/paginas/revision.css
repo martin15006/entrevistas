@@ -42,6 +42,15 @@
   color: var(--texto-suave);
 }
 
+.candidato__entidad {
+  font-weight: 600;
+}
+
+.candidato__rotulo {
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
 .candidato__dia {
   font-weight: 600;
   color: var(--texto);

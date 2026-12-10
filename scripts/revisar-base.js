@@ -1,7 +1,7 @@
 'use strict';
 
 // Revisa la base después de pegar los SQL: que las tablas existan, que sin sesión no se lea nada
-// y que las funciones del servidor existan. No lee ni muestra ningún dato. Uso: npm run revisar-base
+// y que las funciones del servidor existan. No lee ni muestra ningún dato. se usa el npm run revisar-base
 
 const { createClient } = require('@supabase/supabase-js');
 
@@ -138,6 +138,11 @@ async function principal() {
   const { error: marcarVisitante } = await visitante.rpc('marcar_contrasena_temporal', marcarNadie);
   if (marcarVisitante) bien(`marcar_contrasena_temporal: el visitante no la puede usar (${marcarVisitante.code ?? marcarVisitante.status})`);
   else mal('marcar_contrasena_temporal: ¡un visitante sin sesión la pudo usar!');
+
+  console.log('\n9. La entidad del censo (database/18): la columna de los candidatos');
+  const { error: sinEntidad } = await servidor.from('candidatos').select('entidad', { head: true });
+  if (sinEntidad) mal(`candidatos.entidad: no la encontré (${sinEntidad.code ?? sinEntidad.status}). ¿Se pegó database/18-entidad-y-placa.sql?`);
+  else bien('candidatos.entidad existe');
 
   console.log(problemas === 0 ? '\nTodo bien ✅' : `\n${problemas} cosa(s) por arreglar ❌`);
   process.exitCode = problemas === 0 ? 0 : 1;
