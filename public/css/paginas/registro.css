@@ -1,0 +1,196 @@
+/* La tabla cambia de forma según el ancho de la caja, no el de la pantalla. */
+.registro {
+  container-type: inline-size;
+}
+
+.registro__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.registro__cabecera h1 {
+  margin: 0;
+}
+
+.registro__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* El día y el mes, lado a lado si caben. */
+.registro__filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin-top: 1rem;
+}
+
+/* El calendario se ve igual que la lista de meses. */
+.registro__filtro input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--toque);
+  padding: 0 0.75rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+}
+
+.registro__periodo {
+  margin: 1.25rem 0 0;
+  font-size: 1.125rem;
+}
+
+.registro__modal form {
+  display: grid;
+  gap: 1rem;
+}
+
+.registro__opciones {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.registro__subtitulo {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.registro__opcion {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--toque);
+}
+
+.registro__marco {
+  margin-top: 1rem;
+  width: 100%;
+}
+
+.registro__tabla {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+/* En el celular cada movimiento es una tarjeta, y los títulos de las columnas sobran. */
+.registro__tabla thead {
+  display: none;
+}
+
+.registro__tabla tbody {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.registro__fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.registro__fila td {
+  display: block;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.registro__fila .registro__dato {
+  flex: 0 0 100%;
+}
+
+.registro__hora {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.registro__que {
+  font-weight: 600;
+}
+
+.registro__suave {
+  color: var(--texto-suave);
+}
+
+.registro__dato::before {
+  content: attr(data-titulo) ": ";
+  color: var(--texto-suave);
+}
+
+/* Lo vacío no deja un renglón en la tarjeta. */
+.registro__dato:empty {
+  display: none;
+}
+
+/* Con espacio, una tabla de verdad, con todas sus líneas. */
+@container (min-width: 50rem) {
+  .registro__marco {
+    overflow-x: auto;
+  }
+
+  .registro__tabla {
+    border: 1px solid var(--borde);
+    font-size: 0.875rem;
+  }
+
+  .registro__tabla thead {
+    display: table-header-group;
+  }
+
+  .registro__tabla tbody {
+    display: table-row-group;
+  }
+
+  .registro__fila {
+    display: table-row;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .registro__tabla th,
+  .registro__fila td,
+  .registro__tabla .registro__dato:empty {
+    display: table-cell;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--borde);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .registro__tabla th {
+    background: var(--fondo);
+    font-weight: 600;
+  }
+
+  .registro__hora,
+  .registro__quien {
+    white-space: nowrap;
+  }
+
+  .registro__dato::before {
+    content: none;
+  }
+}
+
+@media (hover: hover) {
+  .registro__fila:hover {
+    background: var(--fondo);
+  }
+}

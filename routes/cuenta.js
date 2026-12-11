@@ -7,7 +7,7 @@ const { revisarMiContrasena, contrasenaCorrecta, crearContadorDeFallos, idDeSesi
 const { renovarToken } = require('../middleware/seguridad');
 const { cerrarSesionLocal, MI_CUENTA } = require('../middleware/sesion');
 
-const ROLES = { administrador: 'Administrador', usuario: 'Usuario' };
+const ROLES = { administrador: 'Administrador', usuario: 'Usuario', desarrollador: 'Desarrollador' };
 
 // `fallos` es el mismo contador de Usuarios: los intentos de las dos pantallas se suman.
 function crearRutasDeCuenta({
@@ -55,7 +55,9 @@ function crearRutasDeCuenta({
       return pintar(req, res, 503, { yo, error: MENSAJES.inesperado });
     }
     if (!bien) {
+      await sesion.anotar(req, 'contrasena_equivocada', { por: req.cuenta.id, detalle: { donde: 'mi_cuenta' } });
       if (fallos.fallo(req.cuenta.id)) {
+        await sesion.anotar(req, 'bloqueo', { por: req.cuenta.id, detalle: { donde: 'mi_cuenta' } });
         await cerrarSesionLocal(req.supabase, { clientes, usuarioId: req.cuenta.id, req, res });
         sesion.olvidarActividad(res);
         renovarToken(res, { claveFirma, produccion });
@@ -70,6 +72,7 @@ function crearRutasDeCuenta({
     const conservar = idDeSesion(data?.session?.access_token);
     const resultado = await cuentas().cambiarMiContrasena(req.supabase, req.cuenta.id, revision.nueva, conservar);
     if (resultado === 'igual') return pintar(req, res, 400, { yo, error: MENSAJES.contrasenaIgual });
+    await sesion.anotar(req, 'cambiar_mi_contrasena', { por: req.cuenta.id, cuenta: req.cuenta.id });
     return res.redirect(303, `${MI_CUENTA}?aviso=cambiada`);
   });
 

@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node --watch-path=server.js --watch-path=app.js --watch-path=lib --watch-path=middleware --watch-path=routes --watch-path=views --watch-path=.env server.js",
+    "dev": "node scripts/dev.js",
     "start": "node server.js",
     "test": "node --test \"test/*.test.js\"",
     "test:vivo": "node --env-file-if-exists=.env --test \"test-vivo/*.test.js\"",

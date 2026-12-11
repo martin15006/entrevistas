@@ -291,7 +291,9 @@ test('HU-01.5 · si Supabase falla al cerrar la sesión, el servidor la cierra c
     falso.registro.cierreFalla = true;
     const salir = await nav.post('/salir');
     assert.equal(salir.ubicacion, '/login');
-    assert.deepEqual(falso.registro.llamadasDeAdmin, [{ nombre: 'cerrar_sesiones', argumentos: { p_usuario: 'id-ana' } }]);
+    // El registro de movimientos (RN-16) también usa la llave del servidor: aquí se mira solo el cierre.
+    const cierres = falso.registro.llamadasDeAdmin.filter((l) => l.nombre !== 'anotar_movimiento');
+    assert.deepEqual(cierres, [{ nombre: 'cerrar_sesiones', argumentos: { p_usuario: 'id-ana' } }]);
     assert.equal(nav.cookies.has('sb-falso'), false, 'la cookie de la sesión se borró igual');
     falso.registro.cierreFalla = false;
     assert.equal((await nav.get('/entrevistas')).ubicacion, '/login');

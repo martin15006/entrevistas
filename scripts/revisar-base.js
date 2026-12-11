@@ -158,6 +158,27 @@ async function principal() {
     else mal(`${funcion}: ¡un visitante sin sesión la pudo usar!`);
   }
 
+  console.log('\n11. El Desarrollador y el registro de movimientos (database/20 y 21)');
+  const { error: sinRegistro } = await servidor.from('movimientos').select('id', { head: true });
+  if (sinRegistro) mal(`movimientos: no la encontré (${sinRegistro.code ?? sinRegistro.status}). ¿Se pegó database/20-desarrollador-y-registro.sql?`);
+  else bien('movimientos existe');
+  // Ningún movimiento tiene el id -1: aunque algo fallara, no se cambiaría nada.
+  const { error: cambiarRegistro } = await servidor.from('movimientos').update({ ip: null }).eq('id', -1);
+  if (cambiarRegistro?.code === '42501') bien('movimientos: la llave del servidor no lo puede cambiar');
+  else mal(`movimientos: la llave del servidor lo pudo cambiar (${cambiarRegistro?.code ?? 'sin error'}). ¿Se pegó database/20?`);
+  // Con la llave del servidor no hay ningún Desarrollador: el registro no se lee y la descarga no se anota.
+  for (const [funcion, argumentos] of [['registro_entre', { p_desde: '2026-01-01', p_hasta: '2026-01-01' }], ['descargar_registro', { p_desde: '2026-01-01', p_hasta: '2026-01-01' }]]) {
+    const { error: deServidor } = await servidor.rpc(funcion, argumentos);
+    if (deServidor?.code === 'PGRST202') mal(`${funcion}: no existe. ¿Se pegó database/21-registro-por-periodo.sql?`);
+    else if (deServidor?.code === '42501') bien(`${funcion} existe y solo responde a un Desarrollador`);
+    else mal(`${funcion}: respondió algo inesperado (${deServidor?.code ?? 'sin error'}).`);
+  }
+  for (const funcion of ['registro_entre', 'descargar_registro', 'mi_perfil', 'anotar_movimiento']) {
+    const { error: deVisitante } = await visitante.rpc(funcion, {});
+    if (deVisitante) bien(`${funcion}: el visitante no la puede usar (${deVisitante.code ?? deVisitante.status})`);
+    else mal(`${funcion}: ¡un visitante sin sesión la pudo usar!`);
+  }
+
   console.log(problemas === 0 ? '\nTodo bien ✅' : `\n${problemas} cosa(s) por arreglar ❌`);
   process.exitCode = problemas === 0 ? 0 : 1;
 }

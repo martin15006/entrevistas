@@ -76,6 +76,12 @@ function crearSupabaseFalso(cuentas = []) {
       },
       async rpc(nombre) {
         registro.llamadasRpc = (registro.llamadasRpc ?? 0) + 1;
+        // Como la base: el perfil de quien tiene la sesión, nunca el de otra cuenta.
+        if (nombre === 'mi_perfil') {
+          if (registro.perfilFalla) return { data: null, error: { code: 'PGRST000', message: 'falla de prueba' } };
+          const cuenta = sesion ? buscar(sesion) : null;
+          return { data: cuenta?.perfil ? { id: sesion, ...cuenta.perfil } : null, error: null };
+        }
         return { data: null, error: null, nombre };
       },
     };
@@ -84,6 +90,7 @@ function crearSupabaseFalso(cuentas = []) {
   const admin = () => ({
     async rpc(nombre, argumentos) {
       registro.llamadasDeAdmin.push({ nombre, argumentos });
+      if (nombre === 'anotar_movimiento' && registro.anotarFalla) return { data: null, error: { code: 'PGRST000', message: 'falla de prueba' } };
       return { data: null, error: null };
     },
   });

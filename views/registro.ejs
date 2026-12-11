@@ -1,0 +1,87 @@
+<% const v = locals.vista; -%>
+<%- include('partes/arriba', { titulo: 'Registro', pagina: 'registro', estilos: ['registro'], ancho: 'amplio' }) %>
+    <section class="registro caja" aria-labelledby="titulo-registro">
+      <div class="registro__cabecera">
+        <h1 id="titulo-registro">Registro</h1>
+        <div class="registro__botones">
+          <%# No se actualiza solo (HU-17.5): este enlace vuelve a pedir lo mismo. %>
+          <a class="boton boton--secundario" href="<%= v.actualizar %>">Actualizar</a>
+          <%# El modal se abre con popover, que ya trae el navegador: no necesita JavaScript. %>
+          <button type="button" class="boton" popovertarget="modal-descargar">Descargar</button>
+        </div>
+      </div>
+
+      <div class="registro__filtros">
+        <form class="selector-dia registro__filtro" method="get" action="/registro">
+          <label class="campo__nombre" for="dia">Día</label>
+          <div class="selector-dia__fila">
+            <input type="date" id="dia" name="dia" value="<%= v.dia %>"<% if (v.hoy) { %> max="<%= v.hoy %>"<% } %> required>
+            <button type="submit" class="boton boton--secundario">Ver</button>
+          </div>
+        </form>
+        <form class="selector-dia registro__filtro" method="get" action="/registro">
+          <label class="campo__nombre" for="mes">Mes</label>
+          <div class="selector-dia__fila">
+            <select id="mes" name="mes">
+              <% for (const mes of v.meses) { %>
+                <option value="<%= mes.valor %>"<% if (mes.elegido) { %> selected<% } %>><%= mes.texto %></option>
+              <% } %>
+            </select>
+            <button type="submit" class="boton boton--secundario">Ver</button>
+          </div>
+        </form>
+      </div>
+
+      <h2 class="registro__periodo"><%= v.titulo %></h2>
+
+      <% if (v.filas.length === 0) { %>
+        <p class="aviso"><%= v.vacio %></p>
+      <% } else { %>
+        <%# En el celular cada movimiento es una tarjeta; con espacio, una tabla. %>
+        <div class="registro__marco">
+          <table class="registro__tabla">
+            <thead>
+              <tr>
+                <th scope="col"><%= v.enMes ? 'Fecha y hora' : 'Hora' %></th>
+                <th scope="col">Quién</th>
+                <th scope="col">Qué</th>
+                <th scope="col">Paciente o cuenta</th>
+                <th scope="col">Detalle</th>
+                <th scope="col">IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% for (const f of v.filas) { %>
+              <tr class="registro__fila">
+                <td class="registro__hora"><%= f.hora %></td>
+                <td class="registro__quien"><%= f.quien %><% if (f.rol) { %> <span class="registro__suave">· <%= f.rol %></span><% } %></td>
+                <td class="registro__que"><%= f.que %></td>
+                <td class="registro__dato" data-titulo="Paciente o cuenta"><%= f.sobre %></td>
+                <td class="registro__dato" data-titulo="Detalle"><%= f.detalle %></td>
+                <td class="registro__dato registro__suave" data-titulo="IP"><%= f.ip %></td>
+              </tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </section>
+
+    <div id="modal-descargar" class="dialogo registro__modal" popover aria-labelledby="titulo-descargar">
+      <%# Descargar deja su propio movimiento en el registro: por eso va por POST, con su token. %>
+      <form method="post" action="/registro/descargar">
+        <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+        <input type="hidden" name="<%= v.viendo.campo %>" value="<%= v.viendo.valor %>">
+        <fieldset class="registro__opciones">
+          <legend id="titulo-descargar" class="registro__subtitulo">¿Qué quieres descargar?</legend>
+          <label class="registro__opcion"><input type="radio" name="periodo" value="viendo" checked> <%= v.viendo.texto %></label>
+          <label class="registro__opcion"><input type="radio" name="periodo" value="mes"> <%= v.textos.mes %></label>
+          <label class="registro__opcion"><input type="radio" name="periodo" value="anio"> <%= v.textos.anio %></label>
+        </fieldset>
+        <div class="registro__botones">
+          <button type="submit" class="boton">Descargar</button>
+          <button type="button" class="boton boton--secundario" popovertarget="modal-descargar" popovertargetaction="hide">Cancelar</button>
+        </div>
+      </form>
+    </div>
+<%- include('partes/abajo') %>

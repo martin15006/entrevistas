@@ -5,6 +5,7 @@ const { crearDatos } = require('../lib/datos');
 const { crearMarca, sigueActiva } = require('../lib/inactividad');
 const { MENSAJES } = require('../lib/mensajes');
 const { registrarError } = require('../lib/registro');
+const { crearAnotador } = require('../lib/movimientos');
 const { leerCookie, ponerCookie, borrarCookie, nombreSeguro, quiereJson, responderError } = require('./seguridad');
 
 const COOKIE_ACTIVIDAD = 'entrevistas_actividad';
@@ -40,7 +41,7 @@ async function cerrarSesionLocal(supabase, { clientes, usuarioId, req, res } = {
   }
 }
 
-function crearSesion({ clientes, claveFirma, produccion, reloj = Date.now, fabricaDeDatos = crearDatos }) {
+function crearSesion({ clientes, claveFirma, produccion, reloj = Date.now, fabricaDeDatos = crearDatos, anotar = crearAnotador(clientes) }) {
   const cookieActividad = nombreSeguro(COOKIE_ACTIVIDAD, produccion);
 
   const marcarActividad = (res, usuarioId) => {
@@ -66,6 +67,7 @@ function crearSesion({ clientes, claveFirma, produccion, reloj = Date.now, fabri
 
     // La marca tiene que ser de esta cuenta y de hace menos de 8 horas.
     if (!sigueActiva(leerCookie(req, cookieActividad), reloj(), claveFirma, usuario.id)) {
+      await anotar(req, 'sesion_vencida', { por: usuario.id });
       await cerrar();
       olvidarActividad(res);
       return sacar(req, res, 'inactividad');
@@ -97,16 +99,16 @@ function crearSesion({ clientes, claveFirma, produccion, reloj = Date.now, fabri
     return next();
   }
 
-  return { requiereSesion, marcarActividad, olvidarActividad };
+  return { requiereSesion, marcarActividad, olvidarActividad, anotar };
 }
 
 /**
- * Solo pasa el rol indicado, leído de la tabla perfiles (nunca de algo que la persona pueda cambiar).
+ * Solo pasan los roles indicados, leídos de la tabla perfiles (nunca de algo que la persona pueda cambiar).
  * Va después de requiereSesion.
  */
-function requiereRol(rol) {
+function requiereRol(...roles) {
   return (req, res, next) => {
-    if (req.cuenta?.rol === rol) return next();
+    if (roles.includes(req.cuenta?.rol)) return next();
     return responderError(req, res, 403, MENSAJES.sinPermiso);
   };
 }

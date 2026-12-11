@@ -48,6 +48,7 @@ function crearRutasDeAcceso({ clientes, claveFirma, produccion, sesion, reloj = 
 
     const datosDelIntento = { correo, equipo: req.ip };
     if (freno.estaFrenado(datosDelIntento)) {
+      await sesion.anotar(req, 'bloqueo', { correo });
       return pintarLogin(res, 429, { mensaje: MENSAJES.demasiadosIntentos, correo: correoParaMostrar });
     }
     const terminarIntento = freno.anotarIntento(datosDelIntento);
@@ -64,7 +65,10 @@ function crearRutasDeAcceso({ clientes, claveFirma, produccion, sesion, reloj = 
       return falla();
     }
     if (respuesta.error) {
-      if (respuesta.error.code === 'invalid_credentials') return incorrecto();
+      if (respuesta.error.code === 'invalid_credentials') {
+        await sesion.anotar(req, 'contrasena_equivocada', { correo });
+        return incorrecto();
+      }
       terminarIntento({ bien: true });
       registrarError('iniciar sesión', respuesta.error);
       return falla();
@@ -86,6 +90,7 @@ function crearRutasDeAcceso({ clientes, claveFirma, produccion, sesion, reloj = 
       return pintarLogin(res, 403, { mensaje: MENSAJES.cuentaDesactivada, correo: correoParaMostrar });
     }
 
+    await sesion.anotar(req, 'entrar', { por: usuarioId });
     sesion.marcarActividad(res, usuarioId);
     renovarToken(res, { claveFirma, produccion });
     return res.redirect(303, perfil.contrasena_temporal === true ? MI_CUENTA : '/entrevistas');
@@ -102,6 +107,7 @@ function crearRutasDeAcceso({ clientes, claveFirma, produccion, sesion, reloj = 
         // (por ejemplo, un segundo clic en "Cerrar sesión"): no es un error.
         if (error?.code !== '42501') registrarError('POST /salir · soltar', error);
       }
+      await sesion.anotar(req, 'salir', { por: data.user.id });
     }
     await cerrarSesionLocal(supabase, { clientes, usuarioId: data?.user?.id, req, res });
     sesion.olvidarActividad(res);

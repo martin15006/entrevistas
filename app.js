@@ -14,6 +14,7 @@ const { crearRutasDeVer } = require('./routes/ver');
 const { crearRutasDeBuscar } = require('./routes/buscar');
 const { crearRutasDeUsuarios } = require('./routes/usuarios');
 const { crearRutasDeCuenta } = require('./routes/cuenta');
+const { crearRutasDeRegistro } = require('./routes/registro');
 const { crearContadorDeFallos } = require('./lib/cuentas');
 const { crearClientes } = require('./lib/supabase');
 const { crearDatos, crearDatosDeCuentas } = require('./lib/datos');
@@ -67,6 +68,7 @@ function crearApp(config, {
   const fallos = crearContadorDeFallos({ reloj });
   app.use(crearRutasDeUsuarios({ clientes, sesion, claveFirma, produccion, reloj, fabricaDeCuentas, fallos }));
   app.use(crearRutasDeCuenta({ clientes, sesion, claveFirma, produccion, reloj, fabricaDeCuentas, fallos }));
+  app.use(crearRutasDeRegistro({ reloj }));
 
   app.use((req, res) => responderError(req, res, 404, MENSAJES.noEncontrada));
 

@@ -5,8 +5,10 @@
     { href: '/revision', texto: 'Revisión', clave: 'revision' },
     { href: '/buscar', texto: 'Buscar', clave: 'buscar' },
   ];
-  // El usuario normal ni siquiera ve la opción de administrador.
-  if (locals.cuenta?.rol === 'administrador') enlaces.push({ href: '/usuarios', texto: 'Usuarios', clave: 'usuarios' });
+  // El usuario normal ni siquiera ve la opción de administrador; el Registro solo lo ve el Desarrollador.
+  const rol = locals.cuenta?.rol;
+  if (rol === 'administrador' || rol === 'desarrollador') enlaces.push({ href: '/usuarios', texto: 'Usuarios', clave: 'usuarios' });
+  if (rol === 'desarrollador') enlaces.push({ href: '/registro', texto: 'Registro', clave: 'registro' });
   enlaces.push({ href: '/cuenta', texto: 'Mi cuenta', clave: 'cuenta' });
   // Con la contraseña temporal el menú solo deja cerrar sesión.
   if (locals.cuenta?.contrasenaTemporal) enlaces.length = 0;

@@ -1,6 +1,6 @@
 'use strict';
 
-// Ayudante de pruebas: las cuentas en memoria, con las mismas respuestas que las funciones del SQL 16.
+// Ayudante de pruebas: las cuentas en memoria, con las mismas respuestas que las funciones del SQL 16 y el 20.
 // Usa las mismas cuentas que el Supabase falso: así una cuenta creada aquí puede entrar de verdad.
 
 function crearCuentasFalsas(falso) {
@@ -13,7 +13,9 @@ function crearCuentasFalsas(falso) {
   const fila = (c) => ({
     id: c.id, nombre: c.perfil.nombre, correo: c.correo, rol: c.perfil.rol, activo: c.perfil.activo, con_actividad: actividad.has(c.id),
   });
-  const esAdminActivo = (id) => perfiles().some((c) => c.id === id && c.perfil.rol === 'administrador' && c.perfil.activo);
+  // Desde el SQL 20 también actúa el Desarrollador; nadie toca su cuenta ni da ese rol (CB-31).
+  const esAdminActivo = (id) => perfiles().some((c) => c.id === id && ['administrador', 'desarrollador'].includes(c.perfil.rol) && c.perfil.activo);
+  const esDesarrollador = (id) => perfiles().some((c) => c.id === id && c.perfil.rol === 'desarrollador');
   const adminsActivos = () => perfiles().filter((c) => c.perfil.rol === 'administrador' && c.perfil.activo).length;
 
   const datos = {
@@ -30,6 +32,7 @@ function crearCuentasFalsas(falso) {
       llamadas.push({ accion: 'crear', por, correo });
       if (cuentas.some((c) => c.correo === correo)) return 'correo_repetido';
       if (!esAdminActivo(por)) return 'sin_permiso';
+      if (!['administrador', 'usuario'].includes(rol)) return 'sin_permiso';
       const id = `00000000-0000-4000-8000-${String(siguiente).padStart(12, '0')}`;
       siguiente += 1;
       cuentas.push({ id, correo, contrasena, perfil: { nombre, rol, activo: true, contrasena_temporal: true } });
@@ -41,6 +44,7 @@ function crearCuentasFalsas(falso) {
       if (!esAdminActivo(por)) return 'sin_permiso';
       const c = perfiles().find((x) => x.id === id);
       if (!c) return 'no_existe';
+      if (esDesarrollador(id) || rol === 'desarrollador') return 'sin_permiso';
       if (id === por && activo === false) return 'propia';
       const dejaDeSerAdmin = (rol ?? c.perfil.rol) !== 'administrador' || !(activo ?? c.perfil.activo);
       if (c.perfil.rol === 'administrador' && c.perfil.activo && dejaDeSerAdmin && adminsActivos() <= 1) return 'ultimo_admin';
@@ -54,6 +58,7 @@ function crearCuentasFalsas(falso) {
       if (id === por) return 'propia';
       const i = cuentas.findIndex((x) => x.id === id && x.perfil);
       if (i < 0) return 'no_existe';
+      if (esDesarrollador(id)) return 'sin_permiso';
       if (actividad.has(id)) return 'con_actividad';
       cuentas.splice(i, 1);
       return 'ok';

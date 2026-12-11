@@ -7,11 +7,13 @@ create table public.perfiles (
   id        uuid primary key references auth.users (id) on delete cascade,
   nombre    text not null check (char_length(nombre) between 1 and 120),
   correo    text not null check (char_length(correo) between 3 and 254),
-  rol       text not null default 'usuario' check (rol in ('administrador', 'usuario')),
+  rol       text not null default 'usuario',
   activo    boolean not null default true,
   creado_en timestamptz not null default now(),
   -- La puso el administrador: hasta cambiarla, la cuenta solo usa «Mi cuenta».
-  contrasena_temporal boolean not null default false
+  contrasena_temporal boolean not null default false,
+  -- El rol Desarrollador se pone solo aquí, en Supabase (enmienda 21).
+  constraint perfiles_rol_check check (rol in ('administrador', 'usuario', 'desarrollador'))
 );
 create unique index perfiles_correo_unico on public.perfiles (lower(correo));
 
@@ -147,6 +149,8 @@ revoke select on public.perfiles from authenticated;
 grant select (id, nombre, rol, activo, creado_en) on public.perfiles to authenticated;
 -- Cada quien la lee al pedir su perfil; nadie la puede cambiar desde la página.
 grant select (contrasena_temporal) on public.perfiles to authenticated;
+-- Desde la enmienda 21, nadie lee el rol ni la marca de temporal de otra cuenta: cada quien lee los suyos con mi_perfil().
+revoke select (rol, contrasena_temporal) on public.perfiles from authenticated;
 
 -- Decidir y crear o borrar entrevistas, solo por decidir_candidato; llenarlas y cambiarlas, solo por sus funciones.
 revoke update on public.candidatos from authenticated;
@@ -586,7 +590,7 @@ begin
   from public.perfiles where lower(correo) like 'tst-%@prueba.test';
   if cardinality(pruebas) = 0 then return; end if;
 
-  -- Solo dentro de esta transacción: los guardias dejan borrar entrevistas hechas y el historial.
+  -- Solo dentro de esta transacción: los guardias dejan borrar entrevistas hechas, el historial y el registro.
   perform set_config('entrevistas.limpiando_pruebas', 'si', true);
 
   -- Los de los censos que subieron y los que crearon sin censo.
@@ -602,6 +606,9 @@ begin
      or exists (select 1 from public.pedidos_rojo where pedido_por = any(pruebas) or para = any(pruebas) or respondido_por = any(pruebas)) then
     raise exception 'Las pruebas dejaron historial en pacientes que no son de prueba: no se borró nada' using errcode = 'check_violation';
   end if;
+
+  delete from public.movimientos m
+  where m.por = any(pruebas) or m.cuenta = any(pruebas) or lower(m.correo) like 'tst-%@prueba.test';
 
   delete from public.entrevistas where creado_por = any(pruebas);
 
@@ -2048,7 +2055,10 @@ security invoker
 set search_path = ''
 as $$
 begin
-  if not exists (select 1 from public.perfiles where id = p_por and rol = 'administrador' and activo) then
+  if not exists (select 1 from public.perfiles where id = p_por and rol in ('administrador', 'desarrollador') and activo) then
+    return 'sin_permiso';
+  end if;
+  if coalesce(p_rol, '') not in ('administrador', 'usuario') then
     return 'sin_permiso';
   end if;
   -- La contraseña la puso el administrador: es temporal hasta que la persona la cambie.
@@ -2074,11 +2084,12 @@ declare
 begin
   -- Se apartan los administradores activos, siempre en el mismo orden: dos cambios a la vez no dejan la base sin ninguno.
   perform 1 from public.perfiles where rol = 'administrador' and activo order by id for update;
-  if not exists (select 1 from public.perfiles where id = p_por and rol = 'administrador' and activo) then
+  if not exists (select 1 from public.perfiles where id = p_por and rol in ('administrador', 'desarrollador') and activo) then
     return 'sin_permiso';
   end if;
   select * into v_actual from public.perfiles where id = p_cuenta for update;
   if not found then return 'no_existe'; end if;
+  if v_actual.rol = 'desarrollador' or p_rol = 'desarrollador' then return 'sin_permiso'; end if;
   if p_cuenta = p_por and p_activo is false then return 'propia'; end if;
   if v_actual.rol = 'administrador' and v_actual.activo
      and (coalesce(p_rol, v_actual.rol) <> 'administrador' or not coalesce(p_activo, v_actual.activo))
@@ -2103,13 +2114,14 @@ set search_path = ''
 as $$
 begin
   perform 1 from public.perfiles where rol = 'administrador' and activo order by id for update;
-  if not exists (select 1 from public.perfiles where id = p_por and rol = 'administrador' and activo) then
+  if not exists (select 1 from public.perfiles where id = p_por and rol in ('administrador', 'desarrollador') and activo) then
     return 'sin_permiso';
   end if;
   if p_cuenta = p_por then return 'propia'; end if;
   -- Apartarla impide que alguien le agregue actividad mientras se revisa.
   perform 1 from public.perfiles where id = p_cuenta for update;
   if not found then return 'no_existe'; end if;
+  if exists (select 1 from public.perfiles where id = p_cuenta and rol = 'desarrollador') then return 'sin_permiso'; end if;
   if public.cuenta_con_actividad(p_cuenta) then return 'con_actividad'; end if;
   delete from auth.users where id = p_cuenta;
   return 'ok';
@@ -2147,3 +2159,276 @@ grant execute on function public.marcar_contrasena_temporal(uuid, boolean) to se
 
 -- 14. La placa o «No sabe» es obligatoria para una entrevista hecha. "not valid": las ya guardadas sin placa no se revisan, pero sí al corregirlas.
 alter table public.entrevistas add constraint entrevistas_placa_o_no_sabe check (estado <> 'entrevistado' or placa is not null or placa_no_sabe) not valid;
+
+-- 15. El rol Desarrollador y el registro de movimientos (enmienda 21: RN-16, HU-17).
+create or replace function public.mi_perfil()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object('id', p.id, 'nombre', p.nombre, 'rol', p.rol, 'activo', p.activo, 'contrasena_temporal', p.contrasena_temporal)
+  from public.perfiles p
+  where p.id = (select auth.uid());
+$$;
+revoke execute on function public.mi_perfil() from public, anon;
+grant execute on function public.mi_perfil() to authenticated;
+
+create or replace function public.es_desarrollador()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select public.es_cuenta_activa())
+     and exists (select 1 from public.perfiles p where p.id = (select auth.uid()) and p.rol = 'desarrollador');
+$$;
+revoke execute on function public.es_desarrollador() from public, anon;
+grant execute on function public.es_desarrollador() to authenticated;
+
+-- Sin llaves foráneas: el registro queda aunque se borre la cuenta, con su nombre y su rol de ese momento.
+create table public.movimientos (
+  id            bigint generated always as identity primary key,
+  en            timestamptz not null default now(),
+  accion        text not null,
+  por           uuid,
+  por_nombre    text,
+  por_rol       text,
+  cuenta        uuid,
+  cuenta_nombre text,
+  correo        text check (char_length(correo) <= 254),
+  candidato_id  bigint,
+  entrevista_id bigint,
+  ip            text check (char_length(ip) <= 64),
+  detalle       jsonb,
+  constraint movimientos_accion_check check (accion in ('entrar', 'contrasena_equivocada', 'bloqueo', 'salir', 'sesion_vencida', 'subir_censo', 'guardar_entrevista', 'crear_cuenta', 'editar_cuenta', 'desactivar_cuenta', 'reactivar_cuenta', 'borrar_cuenta', 'restablecer_contrasena', 'cambiar_mi_contrasena', 'sin_permiso', 'descargar_registro', 'cambio_en_base'))
+);
+create index movimientos_en on public.movimientos (en);
+alter table public.movimientos enable row level security;
+revoke all on public.movimientos from anon, authenticated;
+-- Ni la llave del servidor lo cambia: lo escriben solo las funciones de la base.
+revoke insert, update, delete, truncate, references, trigger on public.movimientos from service_role;
+
+create or replace function public.proteger_movimientos()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('entrevistas.limpiando_pruebas', true), '') = 'si' then
+    return old;
+  end if;
+  raise exception 'El registro no se cambia ni se borra' using errcode = 'check_violation';
+end;
+$$;
+
+create trigger proteger_movimientos
+  before update or delete on public.movimientos
+  for each row execute function public.proteger_movimientos();
+create trigger proteger_movimientos_vaciar
+  before truncate on public.movimientos
+  for each statement execute function public.proteger_movimientos();
+
+-- El servidor manda la IP de quien usa la app en la cabecera x-entrevistas-ip.
+create or replace function public.ip_de_la_peticion()
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select left(nullif(coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb ->> 'x-entrevistas-ip', ''), 64)
+$$;
+revoke execute on function public.ip_de_la_peticion() from public, anon, authenticated;
+
+-- Lo que anota el servidor: entrar, salir, intentos, cuentas y contraseñas.
+create or replace function public.anotar_movimiento(p_accion text, p_por uuid, p_cuenta uuid, p_cuenta_nombre text, p_correo text, p_ip text, p_detalle jsonb)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into public.movimientos (accion, por, por_nombre, por_rol, cuenta, cuenta_nombre, correo, ip, detalle)
+  select p_accion, p_por, yo.nombre, yo.rol, p_cuenta, coalesce(p_cuenta_nombre, otra.nombre), left(p_correo, 254), left(p_ip, 64), p_detalle
+  from (select 1) as x
+  left join public.perfiles yo on yo.id = p_por
+  left join public.perfiles otra on otra.id = p_cuenta;
+$$;
+revoke execute on function public.anotar_movimiento(text, uuid, uuid, text, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.anotar_movimiento(text, uuid, uuid, text, text, text, jsonb) to service_role;
+
+create or replace function public.anotar_entrevista_guardada()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_por uuid;
+begin
+  if new.estado <> 'entrevistado' or (tg_op = 'UPDATE' and old.estado = 'entrevistado') then
+    return null;
+  end if;
+  v_por := coalesce(new.entrevistado_por, (select auth.uid()));
+  insert into public.movimientos (accion, por, por_nombre, por_rol, candidato_id, entrevista_id, ip)
+  select 'guardar_entrevista', v_por, p.nombre, p.rol, new.candidato_id, new.id, public.ip_de_la_peticion()
+  from (select v_por as id) as yo
+  left join public.perfiles p on p.id = yo.id;
+  return null;
+end;
+$$;
+
+create trigger anotar_entrevista_guardada
+  after insert or update of estado on public.entrevistas
+  for each row execute function public.anotar_entrevista_guardada();
+
+-- Un censo que agrega candidatos (por la app o directo por la API).
+create or replace function public.anotar_censo_subido()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.movimientos (accion, por, por_nombre, por_rol, ip, detalle)
+  select 'subir_censo', yo.id, p.nombre, p.rol, public.ip_de_la_peticion(),
+         jsonb_build_object('fecha', z.fecha, 'candidatos_nuevos', n.cuantos)
+  from (select censo_id, count(*) as cuantos from nuevos where censo_id is not null group by censo_id) as n
+  join public.censos z on z.id = n.censo_id
+  cross join (select (select auth.uid()) as id) as yo
+  left join public.perfiles p on p.id = yo.id;
+  return null;
+end;
+$$;
+
+create trigger anotar_censo_subido
+  after insert on public.candidatos
+  referencing new table as nuevos
+  for each statement execute function public.anotar_censo_subido();
+
+-- Un cambio de rol o de "activo" hecho directo en Supabase. Los de la app (authenticator) los anota el servidor.
+create or replace function public.anotar_cambio_en_base()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_fila public.perfiles%rowtype;
+  v_antes jsonb;
+  v_despues jsonb;
+begin
+  if session_user = 'authenticator' then
+    return null;
+  end if;
+  if tg_op = 'DELETE' then
+    v_fila := old;
+  else
+    v_fila := new;
+    v_despues := jsonb_build_object('rol', new.rol, 'activo', new.activo);
+  end if;
+  if tg_op <> 'INSERT' then
+    v_antes := jsonb_build_object('rol', old.rol, 'activo', old.activo);
+  end if;
+  if v_antes is not distinct from v_despues then
+    return null;
+  end if;
+  insert into public.movimientos (accion, cuenta, cuenta_nombre, correo, detalle)
+  values ('cambio_en_base', v_fila.id, v_fila.nombre, v_fila.correo,
+          jsonb_build_object('operacion', lower(tg_op), 'antes', v_antes, 'despues', v_despues));
+  return null;
+end;
+$$;
+
+create trigger anotar_cambio_en_base
+  after insert or delete or update of rol, activo on public.perfiles
+  for each row execute function public.anotar_cambio_en_base();
+
+-- Los movimientos y el historial (RN-14) juntos, con la cédula y el nombre del paciente.
+create or replace function public.filas_del_registro(p_desde timestamptz, p_hasta timestamptz)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(f.fila order by f.en desc, f.orden desc), '[]'::jsonb)
+  from (
+    select m.en, m.id as orden, jsonb_build_object(
+      'en', m.en, 'origen', 'registro', 'accion', m.accion, 'quien', m.por_nombre, 'rol', m.por_rol,
+      'cuenta', m.cuenta_nombre, 'correo', m.correo, 'cedula', e.cedula, 'paciente', e.nombre,
+      'ip', m.ip, 'detalle', m.detalle) as fila
+    from public.movimientos m
+    left join public.candidatos c on c.id = m.candidato_id
+    left join public.estancias e on e.id = c.estancia_id
+    where m.en >= p_desde and m.en < p_hasta
+    union all
+    select h.en, h.id, jsonb_build_object(
+      'en', h.en, 'origen', 'historial', 'accion', h.accion, 'quien', p.nombre, 'rol', p.rol,
+      'cuenta', null, 'correo', null, 'cedula', e.cedula, 'paciente', e.nombre,
+      'ip', null, 'detalle', h.detalle)
+    from public.historial h
+    left join public.perfiles p on p.id = h.por
+    left join public.candidatos c on c.id = h.candidato_id
+    left join public.estancias e on e.id = c.estancia_id
+    where h.en >= p_desde and h.en < p_hasta
+  ) as f;
+$$;
+revoke execute on function public.filas_del_registro(timestamptz, timestamptz) from public, anon, authenticated;
+
+-- Un día (desde = hasta) o un mes. Trae también los meses que tienen movimientos, para la lista.
+create or replace function public.registro_entre(p_desde date, p_hasta date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (select public.es_desarrollador()) then
+    raise exception 'Solo el Desarrollador ve el registro' using errcode = '42501';
+  end if;
+  if p_desde is null or p_hasta is null or p_hasta < p_desde or p_hasta - p_desde > 366 then
+    raise exception 'Periodo no válido' using errcode = '22023';
+  end if;
+  return jsonb_build_object(
+    'desde', p_desde,
+    'hasta', p_hasta,
+    'hoy', public.hoy_colombia(),
+    'meses', (select coalesce(jsonb_agg(m.mes order by m.mes desc), '[]'::jsonb)
+              from (select distinct to_char(t.en at time zone 'America/Bogota', 'YYYY-MM') as mes
+                    from (select en from public.movimientos union all select en from public.historial) as t
+                    order by 1 desc
+                    limit 60) as m),
+    'filas', public.filas_del_registro(p_desde::timestamp at time zone 'America/Bogota', (p_hasta + 1)::timestamp at time zone 'America/Bogota'));
+end;
+$$;
+revoke execute on function public.registro_entre(date, date) from public, anon;
+grant execute on function public.registro_entre(date, date) to authenticated;
+
+-- Hasta un año. La descarga queda anotada (HU-17.4).
+create or replace function public.descargar_registro(p_desde date, p_hasta date)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (select public.es_desarrollador()) then
+    raise exception 'Solo el Desarrollador descarga el registro' using errcode = '42501';
+  end if;
+  if p_desde is null or p_hasta is null or p_hasta < p_desde or p_hasta - p_desde > 366 then
+    raise exception 'Periodo no válido' using errcode = '22023';
+  end if;
+  insert into public.movimientos (accion, por, por_nombre, por_rol, ip, detalle)
+  select 'descargar_registro', p.id, p.nombre, p.rol, public.ip_de_la_peticion(), jsonb_build_object('desde', p_desde, 'hasta', p_hasta)
+  from public.perfiles p
+  where p.id = (select auth.uid());
+  return jsonb_build_object(
+    'desde', p_desde,
+    'hasta', p_hasta,
+    'filas', public.filas_del_registro(p_desde::timestamp at time zone 'America/Bogota', (p_hasta + 1)::timestamp at time zone 'America/Bogota'));
+end;
+$$;
+revoke execute on function public.descargar_registro(date, date) from public, anon;
+grant execute on function public.descargar_registro(date, date) to authenticated;
