@@ -179,6 +179,17 @@ async function principal() {
     else mal(`${funcion}: ¡un visitante sin sesión la pudo usar!`);
   }
 
+  console.log('\n12. El Excel de un día (database/22)');
+  // En 1900 no hay entrevistas: la función responde una lista vacía sin leer ningún dato.
+  const unDiaVacio = { p_fecha: '1900-01-01', p_hoja: 'entrevistados' };
+  const { data: hojaVacia, error: hojaServidor } = await servidor.rpc('hoja_del_dia', unDiaVacio);
+  if (hojaServidor?.code === 'PGRST202') mal('hoja_del_dia: no existe. ¿Se pegó database/22-excel-del-dia.sql?');
+  else if (!hojaServidor && Array.isArray(hojaVacia) && hojaVacia.length === 0) bien('hoja_del_dia existe y un día sin entrevistas da la lista vacía');
+  else mal(`hoja_del_dia: respondió algo inesperado (${hojaServidor?.code ?? 'sin error'}).`);
+  const { error: hojaVisitante } = await visitante.rpc('hoja_del_dia', unDiaVacio);
+  if (hojaVisitante) bien(`hoja_del_dia: el visitante no la puede usar (${hojaVisitante.code ?? hojaVisitante.status})`);
+  else mal('hoja_del_dia: ¡un visitante sin sesión la pudo usar!');
+
   console.log(problemas === 0 ? '\nTodo bien ✅' : `\n${problemas} cosa(s) por arreglar ❌`);
   process.exitCode = problemas === 0 ? 0 : 1;
 }
