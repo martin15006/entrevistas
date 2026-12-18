@@ -6,11 +6,12 @@ const express = require('express');
 const { esFechaIso, hoyBogota } = require('../lib/fechas');
 const { armarEntrevistas, esPestana } = require('../lib/entrevistas');
 const { MENSAJES } = require('../lib/mensajes');
+const { armarExcelDelDia, nombreDelExcel } = require('../lib/excel-del-dia');
 
 const ID = /^[1-9]\d{0,14}$/;
 const idDe = (valor) => (typeof valor === 'string' && ID.test(valor) ? Number(valor) : null);
 
-function crearRutasDeEntrevistas({ reloj = Date.now } = {}) {
+function crearRutasDeEntrevistas({ reloj = Date.now, sesion } = {}) {
   const rutas = express.Router();
 
   async function avisoDe(req) {
@@ -51,6 +52,20 @@ function crearRutasDeEntrevistas({ reloj = Date.now } = {}) {
       exito,
     });
     res.render('entrevistas', { titulo: 'Entrevistas', pagina: 'entrevistas', cuenta: req.cuenta, vista });
+  });
+
+  rutas.post(`/entrevistas/excel`, async (req, res, next) => {
+    const pestana = req.body?.pestana;
+    const dia = req.body?.dia;
+    if (!['entrevistados', 'salieron'].includes(pestana) || !esFechaIso(dia)) {
+      return next(Object.assign(new Error('Excel'), { status: 400 }));
+    }
+    const filas = await req.datos.hojaDelDia(dia, pestana);
+    const archivo = await armarExcelDelDia(pestana, dia, filas);
+    await sesion.anotar(req, 'descargar_excel', { por: req.cuenta.id, detalle: { pestana, dia } });
+    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.set('Content-Disposition', `attachment; filename="${nombreDelExcel(pestana, dia)}"`);
+    return res.send(archivo);
   });
 
   return rutas;

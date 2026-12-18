@@ -57,7 +57,7 @@ function crearApp(config, {
 
   app.get('/', (req, res) => res.redirect(303, '/entrevistas'));
 
-  app.use(crearRutasDeEntrevistas({ reloj }));
+  app.use(crearRutasDeEntrevistas({ reloj, sesion }));
   app.use(crearRutasDeFormulario({ reloj }));
   app.use(crearRutasDeVer());
   app.use(crearRutasDeBuscar({ claveFirma, reloj }));

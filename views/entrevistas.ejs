@@ -37,8 +37,20 @@
               <% } %>
             </select>
             <button type="submit" class="boton boton--secundario">Ver</button>
+            <% if (v.dia) { %>
+            <button type="submit" class="boton" form="descargar-excel">Descargar Excel</button>
+            <% } %>
           </div>
         </form>
+
+        <% if (v.dia) { %>
+          <form id="descargar-excel" method="post" action="/entrevistas/excel">
+            <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
+            <input type="hidden" name="pestana" value="<%= v.pestana %>">
+            <input type="hidden" name="dia" value="<%= v.dia.fecha %>"> 
+          </form>
+        <% } %>
+
       <% } %>
 
       <% if (v.mensaje) { %>
