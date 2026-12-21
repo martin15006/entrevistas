@@ -266,6 +266,17 @@ test('HU-17.1 · un día o un mes sin movimientos lo dice', async () => {
   });
 });
 
+test('HU-17.6 · un día de hace más de 365 días ya no tiene movimientos (RN-17): se ve como cualquier día sin movimientos', async () => {
+  const { app } = preparar({ filas: [] });
+  await conServidor(app, async (base) => {
+    const nav = await comoDani(base);
+    const viejo = await nav.get('/registro?dia=2025-11-01');
+    assert.equal(viejo.estado, 200);
+    assert.ok(viejo.texto.includes('<p class="aviso">No hay movimientos este día.</p>'));
+    assert.ok(!viejo.texto.includes('registro__tabla'));
+  });
+});
+
 test('HU-17.5 · no se actualiza solo: «Actualizar» vuelve a pedir el día o el mes que estoy viendo', async () => {
   const { app } = preparar();
   await conServidor(app, async (base) => {

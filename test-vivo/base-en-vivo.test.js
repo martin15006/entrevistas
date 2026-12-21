@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { createClient } = require('@supabase/supabase-js');
 const { esDesarrollo } = require('../scripts/sesion-de-prueba');
-const { hoyBogota } = require('../lib/fechas');
+const { hoyBogota, sumarDias } = require('../lib/fechas');
 const { normalizar } = require('../lib/reglas');
 const { crearDatos } = require('../lib/datos');
 const { leerBusqueda } = require('../lib/buscar');
@@ -1183,6 +1183,57 @@ test('HU-04 · en vivo · subir el censo como lo hace la pantalla: resumen, guar
     const { count: igual } = await admin.from('candidatos').select('*', { count: 'exact', head: true }).eq('censo_id', censo.id);
     assert.equal(igual, candidatos.length);
   });
+});
+
+// Va justo antes de la limpieza: borrar_lo_viejo se lleva todo lo de más de 365 días, también los censos de 1999 de las pruebas de antes.
+test('HU-18 · RN-17 · en vivo · borrar_lo_viejo: el censo de hace 366 días se va con todo lo suyo (aunque la entrevista esté hecha), el de 365 se queda y se anota una sola vez', { skip: saltar }, async () => {
+  const hoy = hoyBogota();
+  const viejo = sumarDias(hoy, -366);
+  const limite = sumarDias(hoy, -365);
+  const censoViejo = fila(await cuentas.ana.cliente.rpc('guardar_censo', { p_fecha: viejo, p_filas: [{ ...candidatoInventado(61), fecha_ingreso: viejo }] }));
+  const censoLimite = fila(await cuentas.ana.cliente.rpc('guardar_censo', { p_fecha: limite, p_filas: [{ ...candidatoInventado(62), fecha_ingreso: limite }] }));
+  const candidatoViejo = fila(await admin.from('candidatos').select('id, estancia_id').eq('censo_id', censoViejo.censo_id).single());
+  const candidatoLimite = fila(await admin.from('candidatos').select('id, estancia_id').eq('censo_id', censoLimite.censo_id).single());
+  for (const candidato of [candidatoViejo, candidatoLimite]) {
+    fila(await cuentas.ana.cliente.rpc('decidir_candidato', { p_candidato: candidato.id, p_decision: 'entrevistar', p_desde: null }));
+  }
+  const entrevistaVieja = fila(await admin.from('entrevistas').select('id').eq('candidato_id', candidatoViejo.id).single());
+  const entrevistaLimite = fila(await admin.from('entrevistas').select('id').eq('candidato_id', candidatoLimite.id).single());
+  assert.deepEqual(fila(await guardarComo('ana', entrevistaVieja.id)), { resultado: 'ok' });
+  assert.deepEqual(fila(await guardarComo('ana', entrevistaLimite.id)), { resultado: 'ok' });
+
+  const ultimoAviso = async () => {
+    const { data } = await admin.from('movimientos').select('id').eq('accion', 'borro_datos_viejos').order('id', { ascending: false }).limit(1);
+    return data?.[0]?.id ?? 0;
+  };
+  const cuantos = async (tabla, columna, valor) => {
+    const { count } = await admin.from(tabla).select('*', { count: 'exact', head: true }).eq(columna, valor);
+    return count;
+  };
+  const avisoAntes = await ultimoAviso();
+
+  const primera = fila(await admin.rpc('borrar_lo_viejo'));
+  assert.ok(primera.censos >= 1 && primera.entrevistas >= 1 && primera.pacientes >= 1, 'se borró al menos lo de hace 366 días');
+  assert.equal(await cuantos('censos', 'fecha', viejo), 0, 'el de hace 366 días se fue');
+  assert.equal(await cuantos('candidatos', 'id', candidatoViejo.id), 0);
+  assert.equal(await cuantos('entrevistas', 'id', entrevistaVieja.id), 0, 'también la ya hecha: las guardas se abren solo dentro de la función');
+  assert.equal(await cuantos('estancias', 'id', candidatoViejo.estancia_id), 0, 'y el paciente que se quedó sin nada');
+  assert.equal(await cuantos('censos', 'fecha', limite), 1, 'el de hace 365 días se queda');
+  assert.equal(await cuantos('candidatos', 'id', candidatoLimite.id), 1);
+  assert.equal(await cuantos('entrevistas', 'id', entrevistaLimite.id), 1);
+  assert.equal(await cuantos('estancias', 'id', candidatoLimite.estancia_id), 1);
+
+  const avisoDespues = await ultimoAviso();
+  assert.ok(avisoDespues > avisoAntes, 'quedó anotado «Borró datos de más de 365 días»');
+  const aviso = fila(await admin.from('movimientos').select('por, detalle').eq('id', avisoDespues).single());
+  assert.equal(aviso.por, null);
+  assert.deepEqual(Object.keys(aviso.detalle).sort(), ['censos', 'entrevistas', 'movimientos', 'pacientes'], 'solo cifras');
+
+  const segunda = fila(await admin.rpc('borrar_lo_viejo'));
+  assert.deepEqual(segunda, { censos: 0, pacientes: 0, entrevistas: 0, movimientos: 0 }, 'nada más que borrar');
+  assert.equal(await ultimoAviso(), avisoDespues, 'si no se borró nada, no se anota nada');
+  const { error: deAna } = await cuentas.ana.cliente.rpc('borrar_lo_viejo');
+  assert.equal(deAna?.code, '42501', 'una cuenta de la app no la puede llamar');
 });
 
 test('base · en vivo · la limpieza borra lo de las pruebas automáticas y NO toca las cuentas de desarrollo', { skip: saltar }, async () => {

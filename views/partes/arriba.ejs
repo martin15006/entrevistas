@@ -50,6 +50,9 @@
           <% for (const enlace of enlaces) { %>
           <li><a href="<%= enlace.href %>"<% if (locals.pagina === enlace.clave) { %> aria-current="page"<% } %>><%= enlace.texto %></a></li>
           <% } %>
+          <% if (!locals.cuenta?.contrasenaTemporal) { %>
+          <li><a class="navegacion__externo" href="https://asotrauma.ngrok.app/actualizar-datos/" target="_blank" rel="noopener noreferrer" aria-label="Actualización de Datos (se abre en otra pestaña)">Actualización de Datos</a></li>
+          <% } %>
         </ul>
       </nav>
 

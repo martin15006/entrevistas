@@ -16,6 +16,7 @@ const { crearRutasDeUsuarios } = require('./routes/usuarios');
 const { crearRutasDeCuenta } = require('./routes/cuenta');
 const { crearRutasDeRegistro } = require('./routes/registro');
 const { crearContadorDeFallos } = require('./lib/cuentas');
+const { crearFrenoDeLecturas, crearFrenarAperturas } = require('./lib/frenar-lecturas');
 const { crearClientes } = require('./lib/supabase');
 const { crearDatos, crearDatosDeCuentas } = require('./lib/datos');
 const { registrarError } = require('./lib/registro');
@@ -58,8 +59,10 @@ function crearApp(config, {
   app.get('/', (req, res) => res.redirect(303, '/entrevistas'));
 
   app.use(crearRutasDeEntrevistas({ reloj, sesion }));
-  app.use(crearRutasDeFormulario({ reloj }));
-  app.use(crearRutasDeVer());
+  // Una sola cuenta de lo que se abre por su número, para «Ver», «Corregir» y el formulario (enmienda 31).
+  const frenar = crearFrenarAperturas({ freno: crearFrenoDeLecturas({ reloj }), anotar: sesion.anotar });
+  app.use(crearRutasDeFormulario({ reloj, sesion, frenar }));
+  app.use(crearRutasDeVer({ sesion, frenar }));
   app.use(crearRutasDeBuscar({ claveFirma, reloj }));
   app.use(crearRutasDeCenso({ reloj }));
   app.use(crearRutasDeRevision({ reloj }));

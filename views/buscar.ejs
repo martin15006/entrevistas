@@ -10,7 +10,7 @@
         <label class="campo__nombre" for="texto"><%= t.campo %></label>
         <div class="buscar__fila">
           <input class="buscar__campo" id="texto" name="texto" type="search" value="<%= v.texto %>" maxlength="100"
-                 autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="buscar-mensaje">
+                 autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" aria-describedby="buscar-mensaje">
           <button type="submit" class="boton"><%= t.boton %></button>
         </div>
       </form>

@@ -39,7 +39,7 @@ function resumenDe(paciente, datos) {
   ];
 }
 
-function crearRutasDeFormulario({ reloj = Date.now } = {}) {
+function crearRutasDeFormulario({ reloj = Date.now, sesion, frenar } = {}) {
   const rutas = express.Router();
 
   const idDe = (req) => (ID.test(req.params.id) ? Number(req.params.id) : null);
@@ -128,6 +128,7 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
   rutas.get('/entrevistas/:id', async (req, res, next) => {
     const id = idDe(req);
     if (id === null) return next();
+    if (await frenar(req, id)) return responderError(req, res, 429, MENSAJES.muchasEntrevistas);
     const entrevista = await req.datos.verEntrevista(id);
     if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
     return mostrar(req, res, entrevista, { igual: req.query.igual === '1' });
@@ -285,9 +286,11 @@ function crearRutasDeFormulario({ reloj = Date.now } = {}) {
   rutas.get('/entrevistas/:id/corregir', async (req, res, next) => {
     const id = idDe(req);
     if (id === null) return next();
+    if (await frenar(req, id)) return responderError(req, res, 429, MENSAJES.muchasEntrevistas);
     const entrevista = await req.datos.verEntrevista(id);
     if (!entrevista) return responderError(req, res, 404, MENSAJES.entrevistaNoExiste);
     if (entrevista.estado !== 'entrevistado') return res.redirect(303, `/entrevistas/${id}`);
+    await sesion.anotar(req, 'ver_entrevista', { por: req.cuenta.id, entrevista: id, detalle: { pantalla: 'corregir' } });
     return mostrar(req, res, entrevista, { corregir: true });
   });
 

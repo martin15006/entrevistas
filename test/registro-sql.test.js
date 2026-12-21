@@ -29,8 +29,8 @@ test('RN-16 · el registro no se cambia ni se borra: ni las cuentas ni la llave 
 });
 
 test('RN-16 · solo el servidor anota, y lo de la base se anota solo', () => {
-  assert.ok(permiso('grant execute on function public.anotar_movimiento(text, uuid, uuid, text, text, text, jsonb) to service_role'));
-  assert.ok(permiso('revoke execute on function public.anotar_movimiento(text, uuid, uuid, text, text, text, jsonb) from public, anon, authenticated'));
+  assert.ok(permiso('grant execute on function public.anotar_movimiento(text, uuid, uuid, text, text, text, jsonb, bigint) to service_role'));
+  assert.ok(permiso('revoke execute on function public.anotar_movimiento(text, uuid, uuid, text, text, text, jsonb, bigint) from public, anon, authenticated'));
   assert.match(base.guardias['entrevistas: anotar_entrevista_guardada'], /after insert or update of estado on public\.entrevistas/);
   assert.match(funcion('anotar_entrevista_guardada'), /'guardar_entrevista'/);
   assert.match(base.guardias['candidatos: anotar_censo_subido'], /referencing new table as nuevos for each statement/);

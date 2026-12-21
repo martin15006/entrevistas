@@ -219,3 +219,41 @@ test('RNF-17 · Mi cuenta: la contraseña actual, la nueva y su repetición llev
     ]);
   });
 });
+
+const ENLACE_EXTERNO = '<a class="navegacion__externo" href="https://asotrauma.ngrok.app/actualizar-datos/" target="_blank" rel="noopener noreferrer" aria-label="Actualización de Datos (se abre en otra pestaña)">Actualización de Datos</a>';
+
+test('base · el enlace a «Actualización de Datos» sale en el menú, abre otra pestaña sin darle control a esa página, y no sale con la contraseña temporal', async () => {
+  const { app } = preparar();
+  await conServidor(app, async (base) => {
+    const { pagina } = await entrar(base, 'ana@prueba.test', 'clave-ana-123');
+    const menu = menuDe(pagina);
+    assert.ok(menu.includes(ENLACE_EXTERNO), 'target="_blank" abre otra pestaña; noopener y noreferrer le quitan a esa página el control de esta');
+    assert.ok(menu.indexOf('Mi cuenta') < menu.indexOf('Actualización de Datos'), 'va después de las páginas de la app');
+    assert.equal(menu.split('target="_blank"').length - 1, 1, 'es el único enlace que abre otra pestaña');
+
+    const temporal = await entrar(base, 'tomas@prueba.test', 'temporal-tomas', '/cuenta');
+    assert.ok(!menuDe(temporal.pagina).includes('Actualización de Datos'), 'con la contraseña temporal el menú sigue sin enlaces (HU-03.5)');
+  });
+});
+
+test('base · el enlace externo se ve distinto de las páginas de la app: su propio color, legible, y una flecha ↗', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = (nombre) => fs.readFileSync(path.join(__dirname, '..', 'public', 'css', nombre), 'utf8');
+  const color = /--externo:\s*(#[0-9a-f]{6})\s*;/i.exec(css('base.css'))?.[1];
+  assert.ok(color, 'falta --externo en base.css');
+  assert.notEqual(color.toLowerCase(), '#0b6466', 'distinto del color de las demás páginas');
+
+  // Contraste con el blanco del menú (WCAG): al menos 4.5 para texto normal.
+  const luz = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  assert.ok(1.05 / (luz(color) + 0.05) >= 4.5, `el contraste de ${color} sobre blanco es bajo`);
+
+  const componentes = css('componentes.css');
+  assert.match(componentes, /\.navegacion \.navegacion__externo\s*\{[^}]*color:\s*var\(--externo\)/);
+  assert.match(componentes, /\.navegacion \.navegacion__externo::after\s*\{[^}]*content:\s*"\\2197"\s*\/\s*""/, 'la flecha ↗ no la lee el lector de pantalla');
+  assert.match(componentes, /\.navegacion a\.navegacion__externo:not\(\[aria-current="page"\]\):hover\s*\{[^}]*background-color:\s*var\(--externo\)/, 'al pasar el mouse, el fondo es el suyo');
+});

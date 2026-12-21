@@ -154,6 +154,18 @@
   font-weight: 700;
 }
 
+/* El enlace a otra página (otra app): su propio color y una flecha, para no confundirlo con las páginas de esta. */
+.navegacion .navegacion__externo {
+  color: var(--externo);
+}
+
+/* El texto alternativo vacío evita que el lector de pantalla diga «flecha». */
+.navegacion .navegacion__externo::after {
+  content: "\2197";
+  content: "\2197" / "";
+  margin-left: 0.4rem;
+}
+
 .barra__cuenta {
   display: grid;
   gap: 0.25rem;
@@ -192,6 +204,10 @@
   {
     background-color: var(--acento);
     color: var(--acento-texto);
+  }
+
+  .navegacion a.navegacion__externo:not([aria-current="page"]):hover {
+    background-color: var(--externo);
   }
 
   .enlace:hover{

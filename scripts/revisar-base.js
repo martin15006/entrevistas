@@ -190,6 +190,22 @@ async function principal() {
   if (hojaVisitante) bien(`hoja_del_dia: el visitante no la puede usar (${hojaVisitante.code ?? hojaVisitante.status})`);
   else mal('hoja_del_dia: ¡un visitante sin sesión la pudo usar!');
 
+  console.log('\n13. Abrir una entrevista queda anotado (database/23)');
+  // Con una acción que no existe, la base la rechaza (23514) sin guardar nada; si falta el dato de la entrevista, ni la encuentra (PGRST202).
+  const { error: deAnotar } = await servidor.rpc('anotar_movimiento', {
+    p_accion: 'accion_que_no_existe', p_por: null, p_cuenta: null, p_cuenta_nombre: null, p_correo: null, p_ip: null, p_detalle: null, p_entrevista: -1,
+  });
+  if (deAnotar?.code === 'PGRST202') mal('anotar_movimiento: no recibe la entrevista. ¿Se pegó database/23-ver-entrevista.sql?');
+  else if (deAnotar?.code === '23514') bien('anotar_movimiento recibe la entrevista y rechaza una acción que no existe');
+  else mal(`anotar_movimiento: respondió algo inesperado (${deAnotar?.code ?? 'sin error'}).`);
+
+  console.log('\n14. Lo que pasa de 365 días se borra solo (database/24)');
+  // No se llama con la llave del servidor: borraría de verdad. Con la de un visitante, si existe, la base se la niega (42501).
+  const { error: deBorrar } = await visitante.rpc('borrar_lo_viejo');
+  if (deBorrar?.code === 'PGRST202') mal('borrar_lo_viejo: no existe. ¿Se pegó database/24-borrar-lo-viejo.sql?');
+  else if (deBorrar) bien(`borrar_lo_viejo existe y un visitante no la puede usar (${deBorrar.code ?? deBorrar.status})`);
+  else mal('borrar_lo_viejo: ¡un visitante sin sesión la pudo usar!');
+
   console.log(problemas === 0 ? '\nTodo bien ✅' : `\n${problemas} cosa(s) por arreglar ❌`);
   process.exitCode = problemas === 0 ? 0 : 1;
 }

@@ -27,6 +27,7 @@
   border-radius: var(--radio);
   background: var(--superficie);
   color: var(--texto);
+  text-transform: uppercase;
   /* 16 px: así el celular no hace zoom solo al tocar un campo. */
   font: inherit;
 }

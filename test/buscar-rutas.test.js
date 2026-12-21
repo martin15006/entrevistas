@@ -273,3 +273,16 @@ test('CL-04 · buscar sin el token anti-falsificación no se hace (403)', async 
     assert.equal(falsa.base.busquedas.length, antes);
   });
 });
+
+test('HU-13 · Buscar escribe en mayúsculas: el teclado del celular sale en mayúsculas y el campo las muestra así', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const raiz = path.join(__dirname, '..');
+  const vista = fs.readFileSync(path.join(raiz, 'views', 'buscar.ejs'), 'utf8');
+  const campo = vista.slice(vista.indexOf('<input class="buscar__campo"'), vista.indexOf('aria-describedby="buscar-mensaje">'));
+  assert.ok(campo.includes('autocapitalize="characters"'), 'el teclado del celular arranca en mayúsculas');
+  assert.ok(!campo.includes('autocapitalize="off"'));
+  const css = fs.readFileSync(path.join(raiz, 'public', 'css', 'paginas', 'buscar.css'), 'utf8');
+  const regla = /\.buscar__campo\s*\{([^}]*)\}/.exec(css)[1];
+  assert.match(regla, /text-transform:\s*uppercase/, 'lo que se escribe se ve en mayúsculas');
+});
