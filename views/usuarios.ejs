@@ -50,32 +50,32 @@
         <p id="modal-cuenta-pregunta" class="usuarios__pregunta" hidden></p>
         <p id="modal-cuenta-error" class="aviso aviso--error" role="alert" hidden></p>
         <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
-        <label class="campo" data-campo="nombre">
+        <label class="campo campo--obligatorio" data-campo="nombre">
           <span class="campo__nombre">Nombre</span>
-          <input type="text" name="nombre" maxlength="120" autocomplete="off">
+          <input type="text" name="nombre" maxlength="120" autocomplete="off" required>
         </label>
-        <label class="campo" data-campo="correo">
+        <label class="campo campo--obligatorio" data-campo="correo">
           <span class="campo__nombre">Correo</span>
-          <input type="email" name="correo" maxlength="254" autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false">
+          <input type="email" name="correo" maxlength="254" autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false" required>
         </label>
-        <label class="campo" data-campo="rol">
+        <label class="campo campo--obligatorio" data-campo="rol">
           <span class="campo__nombre">Rol</span>
-          <select name="rol">
+          <select name="rol" required>
             <option value="usuario">Usuario</option>
             <option value="administrador">Administrador</option>
           </select>
         </label>
-        <div class="campo" data-campo="contrasena">
+        <div class="campo campo--obligatorio" data-campo="contrasena">
           <label class="campo__nombre" id="modal-cuenta-etiqueta" for="modal-cuenta-contrasena"></label>
           <div class="usuarios__contrasena">
-            <input type="password" id="modal-cuenta-contrasena" name="contrasena" maxlength="72" autocomplete="new-password"
+            <input type="password" id="modal-cuenta-contrasena" name="contrasena" maxlength="72" autocomplete="new-password" required
                    autocapitalize="none" spellcheck="false">
             <button type="button" id="modal-cuenta-generar" class="boton boton--secundario" aria-controls="modal-cuenta-contrasena">Generar</button>
           </div>
         </div>
-        <label class="campo">
+        <label class="campo campo--obligatorio">
           <span class="campo__nombre"><%= t.pedirContrasena %></span>
-          <input type="password" name="confirmar" maxlength="200" autocomplete="current-password">
+          <input type="password" name="confirmar" maxlength="200" autocomplete="current-password" required>
         </label>
         <div class="acciones">
           <button type="submit" id="modal-cuenta-boton" class="boton"></button>

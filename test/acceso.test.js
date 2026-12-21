@@ -6,6 +6,7 @@ const { crearApp } = require('../app');
 const { CONFIG, conServidor } = require('./ayudantes/servidor');
 const { crearSupabaseFalso, crearNavegador } = require('./ayudantes/supabase-falso');
 const { crearMarca, sigueActiva, LIMITE_INACTIVIDAD_MS } = require('../lib/inactividad');
+const { camposObligatorios } = require('./ayudantes/obligatorios');
 
 const INCORRECTOS = 'Correo o contraseña incorrectos.';
 const DESACTIVADA = 'Tu cuenta está desactivada. Habla con el administrador.';
@@ -415,5 +416,16 @@ test('RNF-03 · OB-11 · ninguna página del sistema responde sin sesión (salvo
       }
       assert.equal(respuesta.ubicacion, '/login', `${ruta} debería llevar al login`);
     }
+  });
+});
+
+test('RNF-17 · Entrar: Correo y Contraseña llevan «*» y su campo dice required', async () => {
+  const { app } = preparar();
+  await conServidor(app, async (base) => {
+    const login = (await crearNavegador(base).get('/login')).texto;
+    assert.deepEqual(camposObligatorios(login), [
+      { nombre: 'Correo', requerido: true },
+      { nombre: 'Contraseña', requerido: true },
+    ]);
   });
 });

@@ -3,7 +3,7 @@
 // Los avisos llevan el id, nunca el nombre: el nombre no viaja en la dirección.
 
 const express = require('express');
-const { esFechaIso, hoyBogota } = require('../lib/fechas');
+const { esFechaIso, hoyBogota, leerDia } = require('../lib/fechas');
 const { armarEntrevistas, esPestana } = require('../lib/entrevistas');
 const { MENSAJES } = require('../lib/mensajes');
 const { armarExcelDelDia, nombreDelExcel } = require('../lib/excel-del-dia');
@@ -41,13 +41,22 @@ function crearRutasDeEntrevistas({ reloj = Date.now, sesion } = {}) {
 
   rutas.get('/entrevistas', async (req, res) => {
     const pestana = esPestana(req.query.pestana) ? req.query.pestana : 'pendientes';
-    const dia = typeof req.query.dia === 'string' && esFechaIso(req.query.dia) ? req.query.dia : null;
+    // El día se escribe a mano («2026/12/18»); en la dirección siempre queda «2026-12-18».
+    // Con el campo vacío se ve la lista de hoy. Lo que está mal lo frena el script, antes de mandar;
+    // si llega igual (sin JavaScript), no se avisa: se queda en el día que estaba ("actual").
+    let dia = null;
+    const escrito = typeof req.query.dia === 'string' ? req.query.dia.trim() : '';
+    if (pestana !== 'pendientes' && escrito !== '') {
+      dia = leerDia(escrito);
+      if (dia !== null && dia !== req.query.dia) return res.redirect(303, `/entrevistas?pestana=${pestana}&dia=${dia}`);
+      if (dia === null) dia = esFechaIso(req.query.actual) ? req.query.actual : null;
+    }
     const exito = await avisoDe(req);
-    const resultado = await req.datos.entrevistasDelDia(pestana === 'pendientes' ? null : dia);
+    const resultado = await req.datos.entrevistasDelDia(dia);
     const vista = armarEntrevistas(resultado, {
       pestana,
       hoy: hoyBogota(new Date(reloj())),
-      diaPedido: pestana === 'pendientes' ? null : dia,
+      diaPedido: dia,
       guardada: req.query.guardada === '1',
       exito,
     });

@@ -9,14 +9,14 @@
       <form class="formulario" method="post" action="/login" novalidate data-un-envio>
         <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
 
-        <label class="campo">
+        <label class="campo campo--obligatorio">
           <span class="campo__nombre">Correo</span>
           <input type="email" name="correo" value="<%= locals.correo || '' %>"
                  autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false"
                  maxlength="254" required>
         </label>
 
-        <label class="campo">
+        <label class="campo campo--obligatorio">
           <span class="campo__nombre">Contraseña</span>
           <input type="password" name="contrasena" autocomplete="current-password" maxlength="200" required>
         </label>

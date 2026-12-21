@@ -62,13 +62,13 @@ const fila = (extra = {}) => ({
   censo_fecha: '2026-11-11', ...extra,
 });
 
-test('HU-13.2 · cada resultado: "NOMBRE · cédula", "Estado · Servicio · Cama · Censo del DD/MM/AAAA" y "Ver" con el sobre', () => {
+test('HU-13.2 · cada resultado: "NOMBRE · cédula", "Estado · Servicio · Cama · Censo del AAAA/MM/DD" y "Ver" con el sobre', () => {
   const v = armarResultados({ filas: [fila(), fila({ id: 1002, estado: 'pendiente', cama: '', censo_fecha: '2026-11-10' }),
     fila({ id: 1003, estado: 'salio', piso: null })], hay_mas: false }, leerBusqueda('peña'), { sobre: 'SOBRE_de-prueba' });
   assert.deepEqual(v.resultados, [
-    { id: 1001, titulo: 'PEÑA ÁLVAREZ PRUEBA · 990000001', linea: 'Entrevistado · UCI · Cama 3 · Censo del 11/11/2026', ver: '/entrevistas/1001/ver?desde=buscar&b=SOBRE_de-prueba' },
-    { id: 1002, titulo: 'PEÑA ÁLVAREZ PRUEBA · 990000001', linea: 'Pendiente · UCI · Censo del 10/11/2026', ver: '/entrevistas/1002/ver?desde=buscar&b=SOBRE_de-prueba' },
-    { id: 1003, titulo: 'PEÑA ÁLVAREZ PRUEBA · 990000001', linea: 'Salió · Cama 3 · Censo del 11/11/2026', ver: '/entrevistas/1003/ver?desde=buscar&b=SOBRE_de-prueba' },
+    { id: 1001, titulo: 'PEÑA ÁLVAREZ PRUEBA · 990000001', linea: 'Entrevistado · UCI · Cama 3 · Censo del 2026/11/11', ver: '/entrevistas/1001/ver?desde=buscar&b=SOBRE_de-prueba' },
+    { id: 1002, titulo: 'PEÑA ÁLVAREZ PRUEBA · 990000001', linea: 'Pendiente · UCI · Censo del 2026/11/10', ver: '/entrevistas/1002/ver?desde=buscar&b=SOBRE_de-prueba' },
+    { id: 1003, titulo: 'PEÑA ÁLVAREZ PRUEBA · 990000001', linea: 'Salió · Cama 3 · Censo del 2026/11/11', ver: '/entrevistas/1003/ver?desde=buscar&b=SOBRE_de-prueba' },
   ], 'en el orden en que vienen de la base (del censo más reciente al más antiguo)');
   assert.deepEqual([v.texto, v.mensaje, v.hayMas, v.anuncio], ['peña', null, null, '3 entrevistas encontradas.']);
   assert.equal(armarResultados({ filas: [fila()], hay_mas: false }, leerBusqueda('peña')).anuncio, '1 entrevista encontrada.');

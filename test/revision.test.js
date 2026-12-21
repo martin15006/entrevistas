@@ -64,7 +64,7 @@ test('HU-05.3 · los decididos van a "Ya revisados" con 🟢 o 🔴, quién deci
 
 test('HU-05.3 · si se decidió otro día distinto al del censo, la hora lleva la fecha', () => {
   assert.equal(cuando('2026-11-10T15:42:00Z', '2026-11-10'), '10:42');
-  assert.equal(cuando('2026-11-11T13:00:00Z', '2026-11-10'), '11/11/2026 08:00');
+  assert.equal(cuando('2026-11-11T13:00:00Z', '2026-11-10'), '2026/11/11 08:00');
   assert.equal(cuando('2026-11-11T04:30:00Z', '2026-11-10'), '23:30', 'a las 23:30 de Colombia todavía es el día 10');
   assert.equal(cuando(null, '2026-11-10'), '');
 });
@@ -81,20 +81,39 @@ test('HU-05.5 · aviso de cada censo anterior con pendientes, con su enlace (1 y
     pendientes: [{ fecha: '2026-11-09', pendientes: 3 }, { fecha: '2026-11-08', pendientes: 1 }, { fecha: '2026-11-07', pendientes: 0 }],
   }));
   assert.deepEqual(r.avisos, [
-    { texto: 'El censo del 09/11/2026 tiene 3 pacientes sin revisar.', href: '/revision?dia=2026-11-09' },
-    { texto: 'El censo del 08/11/2026 tiene 1 paciente sin revisar.', href: '/revision?dia=2026-11-08' },
+    { texto: 'El censo del 2026/11/09 tiene 3 pacientes sin revisar.', href: '/revision?dia=2026-11-09' },
+    { texto: 'El censo del 2026/11/08 tiene 1 paciente sin revisar.', href: '/revision?dia=2026-11-08' },
   ]);
 });
 
-test('HU-05.1 · el selector trae los días del más nuevo al más viejo, con el que se ve elegido', () => {
-  const r = armarRevision({ ...resultado([]), dias: ['2026-11-08', '2026-11-10', 'no-es-fecha', '2026-11-09'] });
-  assert.deepEqual(r.dias, [
-    { valor: '2026-11-10', texto: '10/11/2026', elegido: true },
-    { valor: '2026-11-09', texto: '09/11/2026', elegido: false },
-    { valor: '2026-11-08', texto: '08/11/2026', elegido: false },
-  ]);
-  const viejo = armarRevision({ ...resultado([]), censo: { id: 1, fecha: '2025-01-02' } });
-  assert.deepEqual(viejo.dias.at(-1), { valor: '2025-01-02', texto: '02/01/2025', elegido: true });
+test('HU-05.1 · enmienda 28 · el filtro del día es el mismo de los demás: campo vacío, ejemplo de hoy y la lista de días ya no está', () => {
+  const r = armarRevision(resultado([]), { hoy: '2026-11-12' });
+  assert.equal('dias' in r, false, 'ya no hay lista de días');
+  assert.equal(r.hayCensos, true);
+  assert.equal(r.diaElegido, null, 'al abrir sin elegir un día, no se dice ninguno junto a «Día del censo»');
+  assert.equal(r.ejemplo, '2026/11/12', 'hoy, escrito AAAA/MM/DD');
+  assert.deepEqual(r.textosFecha, {
+    separador: 'La fecha debe tener «/» o «-» después del año y del mes: 2026/11/12.',
+    soloNumeros: 'Escribe solo números y «/»: 2026/11/12.',
+    anio: 'El año va primero y tiene 4 números: 2026/11/12.',
+    mes: 'El mes va de 1 a 12.',
+    dia: 'Ese día no existe en ese mes.',
+    demasiadas: 'La fecha lleva solo dos «/»: 2026/11/12.',
+    incompleta: 'Falta completar la fecha: 2026/11/12.',
+  });
+  // Con el censo de un día elegido, ese día sale junto a «Día del censo»; algo que no es un día, no.
+  assert.equal(armarRevision(resultado([]), { diaPedido: '2026-11-10', hoy: '2026-11-12' }).diaElegido, '2026/11/10');
+  for (const sinElegir of ['', 'no-es-fecha', '2026-02-30', undefined]) {
+    assert.equal(armarRevision(resultado([]), { diaPedido: sinElegir, hoy: '2026-11-12' }).diaElegido, null, String(sinElegir));
+  }
+  // El filtro solo se ofrece si hay censos.
+  assert.equal(armarRevision({ dias: [], censo: null, candidatos: [], pendientes: [] }).hayCensos, false);
+  assert.equal(armarRevision({ dias: ['2026-11-10'], censo: null, candidatos: [], pendientes: [] }).hayCensos, true);
+  // Otro día, otro ejemplo; sin saber cuál es hoy, sin ejemplo (los textos no llevan «: .»).
+  assert.equal(armarRevision(resultado([]), { hoy: '2027-01-03' }).ejemplo, '2027/01/03');
+  const sinHoy = armarRevision(resultado([]));
+  assert.equal(sinHoy.ejemplo, '');
+  assert.equal(sinHoy.textosFecha.separador, 'La fecha debe tener «/» o «-» después del año y del mes.');
 });
 
 test('base · todos revisados, sin censos y un día sin censo tienen su aviso', () => {
@@ -106,8 +125,9 @@ test('base · todos revisados, sin censos y un día sin censo tienen su aviso', 
   assert.equal(nada.mensaje, 'Todavía no hay censos. Sube el primero desde «Censo».');
 
   const otroDia = armarRevision({ dias: ['2026-11-10'], censo: null, candidatos: [], pendientes: [] }, { diaPedido: '2026-01-01' });
-  assert.equal(otroDia.mensaje, 'No hay censo del 01/01/2026. Elige otro día o súbelo desde «Censo».');
-  assert.deepEqual(otroDia.dias.map((d) => d.elegido), [false]);
+  assert.equal(otroDia.mensaje, 'No hay censo del 2026/01/01. Elige otro día o súbelo desde «Censo».');
+  assert.equal(otroDia.diaElegido, '2026/01/01', 'el día que se pidió sale junto a «Día del censo», aunque no tenga censo');
+  assert.equal(otroDia.hayCensos, true, 'y el filtro sigue ahí para elegir otro');
 });
 
 test('RN-03 · aclaración 2026-11-11 · decidido en otro censo: se muestra esa decisión y se cambia allá', () => {
@@ -119,11 +139,11 @@ test('RN-03 · aclaración 2026-11-11 · decidido en otro censo: se muestra esa 
     }),
   ]));
   const [despues, cambiado] = r.revisados.grupos[0].candidatos;
-  assert.deepEqual([despues.icono, despues.quien], ['🔴', 'ANA PRUEBA · 11/11/2026 09:00']);
-  assert.deepEqual(despues.otroCenso, { texto: 'Se decidió en el censo del 11/11/2026.', href: '/revision?dia=2026-11-11' });
+  assert.deepEqual([despues.icono, despues.quien], ['🔴', 'ANA PRUEBA · 2026/11/11 09:00']);
+  assert.deepEqual(despues.otroCenso, { texto: 'Se decidió en el censo del 2026/11/11.', href: '/revision?dia=2026-11-11' });
   assert.equal(despues.puedeCambiar, false, 'se cambia en el censo donde se decidió');
   assert.deepEqual([cambiado.icono, cambiado.quien], ['🔴', 'BETO PRUEBA · 09:00']);
-  assert.equal(cambiado.otroCenso.texto, 'Se decidió en el censo del 11/11/2026.');
+  assert.equal(cambiado.otroCenso.texto, 'Se decidió en el censo del 2026/11/11.');
   assert.equal(cambiado.puedeCambiar, false);
 });
 
@@ -147,7 +167,7 @@ test('HU-07.1 · en "Por revisar", el rojo anterior se recuerda con el texto exa
     fila(3, 'UCI'),
   ]));
   const [conRojo, sinRojo] = r.porRevisar[0].candidatos;
-  assert.equal(conRojo.avisoRojo, 'El 08/11/2026 se marcó como NO entrevistar (por ANA PRUEBA).');
+  assert.equal(conRojo.avisoRojo, 'El 2026/11/08 se marcó como NO entrevistar (por ANA PRUEBA).');
   assert.equal(sinRojo.avisoRojo, null);
 });
 
@@ -159,7 +179,7 @@ test('HU-07.1 · el recordatorio es solo para "Por revisar", y sin nombre no se 
   ]));
   assert.equal(r.revisados.grupos[0].candidatos[0].avisoRojo, null, 'ya decidido aquí: no hace falta recordarlo');
   const [sinNombre, fechaMala] = r.porRevisar[0].candidatos;
-  assert.equal(sinNombre.avisoRojo, 'El 08/11/2026 se marcó como NO entrevistar (por otra persona).');
+  assert.equal(sinNombre.avisoRojo, 'El 2026/11/08 se marcó como NO entrevistar (por otra persona).');
   assert.equal(fechaMala.avisoRojo, null);
 });
 

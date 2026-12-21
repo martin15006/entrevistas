@@ -25,12 +25,12 @@ const paciente = (orden, piso, { cedula = `99100${orden}`, dias = orden % 2, ing
   piso, cama: `Cama ${orden}`, dias, orden,
 });
 
-function preparar() {
+function preparar({ reloj = null } = {}) {
   const falso = crearSupabaseFalso(cuentas());
   // Cada decisión, un segundo después de la anterior: así cada una tiene su propia hora (A→B→A).
   let segundos = 0;
-  const falsa = crearBaseFalsa({ reloj: () => AHORA + 1000 * (segundos += 1) });
-  const app = crearApp(CONFIG, { clientes: falso.clientes, fabricaDeDatos: falsa.fabrica, reloj: () => AHORA });
+  const falsa = crearBaseFalsa({ reloj: reloj ?? (() => AHORA + 1000 * (segundos += 1)) });
+  const app = crearApp(CONFIG, { clientes: falso.clientes, fabricaDeDatos: falsa.fabrica, reloj: reloj ?? (() => AHORA) });
   const sembrar = (fecha, filas) => falsa.fabrica(null).guardarCenso(fecha, filas);
   const candidato = (fecha, cedula) => [...falsa.base.censos.get(fecha).candidatos.values()].find((c) => c.cedula === cedula);
   return { app, ...falsa, sembrar, candidato };
@@ -67,7 +67,7 @@ test('RNF-03 · sin sesión, la revisión y decidir llevan al login', async () =
   });
 });
 
-test('HU-05.1 · "Revisión" está en el menú y abre el censo más reciente, con el selector de días', async () => {
+test('HU-05.1 · "Revisión" está en el menú y abre el censo más reciente, con el mismo campo de día de los demás filtros', async () => {
   const { app, sembrar } = preparar();
   await sembrar('2026-11-05', [paciente(4, 'UCI')]);
   await sembrar('2026-11-06', [paciente(5, 'UCI')]);
@@ -76,14 +76,132 @@ test('HU-05.1 · "Revisión" está en el menú y abre el censo más reciente, co
     const pagina = await nav.get('/revision');
     assert.equal(pagina.estado, 200);
     assert.ok(pagina.texto.includes('<a href="/revision" aria-current="page">Revisión</a>'));
-    assert.ok(pagina.texto.includes('Revisión del censo del 06/11/2026'));
-    assert.ok(pagina.texto.includes('<option value="2026-11-06" selected>06/11/2026</option>'));
-    assert.ok(pagina.texto.includes('<option value="2026-11-05">05/11/2026</option>'));
+    assert.ok(pagina.texto.includes('Revisión del censo del 2026/11/06'));
     assert.ok(pagina.texto.includes('<form class="selector-dia" method="get" action="/revision">'));
+    assert.ok(!pagina.texto.includes('<select id="dia"') && !pagina.texto.includes('<option value="2026-11-06"'), 'enmienda 28: ya no hay lista de días');
 
     const otroDia = await nav.get('/revision?dia=2026-11-05');
-    assert.ok(otroDia.texto.includes('Revisión del censo del 05/11/2026'));
-    assert.ok(otroDia.texto.includes('<option value="2026-11-05" selected>05/11/2026</option>'));
+    assert.ok(otroDia.texto.includes('Revisión del censo del 2026/11/05'));
+  });
+});
+
+const CAMPO_VACIO = '<input type="text" id="dia" name="dia" placeholder="2026/11/07" inputmode="numeric" autocomplete="off" maxlength="12" aria-describedby="error-dia">';
+const ERROR_ESCONDIDO = '<p class="fecha-escrita__error" id="error-dia" data-fecha-error role="alert" hidden></p>';
+const VIENDO = (dia) => `<span class="selector-dia__viendo">${dia}</span>`;
+const avisosDe = (html) => JSON.parse(
+  /data-fecha-avisos="([^"]*)"/.exec(html)[1].replaceAll('&#34;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&'),
+);
+
+test('HU-05.1 · enmienda 28 · el día abre vacío, con la fecha de hoy de ejemplo, el ícono de calendario y el texto rojo escondido; nada junto a «Día del censo»', async () => {
+  const { app, sembrar } = preparar();
+  await sembrar('2026-11-05', [paciente(4, 'UCI')]);
+  await sembrar('2026-11-06', [paciente(5, 'UCI')]);
+  await conServidor(app, async (servidor) => {
+    const nav = await entrar(servidor);
+    const pagina = (await nav.get('/revision')).texto;
+    assert.ok(pagina.includes(CAMPO_VACIO), 'el campo vacío, con hoy de ejemplo (no el del censo que se ve)');
+    assert.ok(!pagina.includes('id="dia" name="dia" value='), 'no se autocompleta');
+    assert.ok(pagina.includes('<label class="campo__nombre" for="dia">Día del censo</label>'));
+    assert.ok(!pagina.includes('selector-dia__viendo'), 'al abrir sin elegir un día, no se dice ninguno junto a «Día del censo»');
+    assert.ok(pagina.includes(ERROR_ESCONDIDO), 'el texto rojo de abajo, escondido hasta que haga falta');
+    assert.ok(pagina.includes('<input type="hidden" name="actual" value="2026-11-06">'), 'manda el censo que se ve, por si falla el script');
+    assert.ok(pagina.includes('<button type="button" class="fecha-escrita__calendario" data-fecha-boton hidden aria-label="Elegir el día en el calendario">'));
+    assert.ok(pagina.includes('<input type="date" class="fecha-escrita__nativo" data-fecha-nativo tabindex="-1" aria-hidden="true" hidden>'));
+    assert.ok(pagina.includes('<script src="/js/fecha-escrita.js" defer></script>'), 'carga su script (CSP: del mismo sitio)');
+    assert.match(pagina, />Ver<\/button>/);
+    assert.deepEqual(avisosDe(pagina), {
+      separador: 'La fecha debe tener «/» o «-» después del año y del mes: 2026/11/07.',
+      soloNumeros: 'Escribe solo números y «/»: 2026/11/07.',
+      anio: 'El año va primero y tiene 4 números: 2026/11/07.',
+      mes: 'El mes va de 1 a 12.',
+      dia: 'Ese día no existe en ese mes.',
+      demasiadas: 'La fecha lleva solo dos «/»: 2026/11/07.',
+      incompleta: 'Falta completar la fecha: 2026/11/07.',
+    }, 'los 7 textos, con el ejemplo de hoy');
+  });
+});
+
+test('HU-05.1 · enmienda 28 · al elegir un día con «Ver», junto a «Día del censo» sale ese día; «Ver» con el campo vacío abre el censo más reciente sin decir ninguno', async () => {
+  const { app, sembrar } = preparar();
+  await sembrar('2026-11-05', [paciente(4, 'UCI')]);
+  await sembrar('2026-11-06', [paciente(5, 'UCI')]);
+  await conServidor(app, async (servidor) => {
+    const nav = await entrar(servidor);
+    const delCinco = (await nav.get('/revision?dia=2026-11-05')).texto;
+    assert.ok(delCinco.includes('Revisión del censo del 2026/11/05'));
+    assert.ok(delCinco.includes(VIENDO('2026/11/05')), 'el día elegido, junto a «Día del censo»');
+    assert.ok(delCinco.includes(CAMPO_VACIO), 'y el campo sigue vacío: no se escribe solo');
+    assert.ok(delCinco.includes('<input type="hidden" name="actual" value="2026-11-05">'));
+
+    for (const vacio of ['', '%20%20%20']) {
+      const pagina = await nav.get(`/revision?dia=${vacio}&actual=2026-11-05`);
+      assert.equal(pagina.estado, 200, JSON.stringify(vacio));
+      assert.ok(pagina.texto.includes('Revisión del censo del 2026/11/06'), `${JSON.stringify(vacio)}: el censo más reciente`);
+      assert.ok(!pagina.texto.includes('selector-dia__viendo'), `${JSON.stringify(vacio)}: ningún día junto a «Día del censo»`);
+      assert.ok(pagina.texto.includes(ERROR_ESCONDIDO), `${JSON.stringify(vacio)}: sin texto rojo`);
+    }
+    // Un día sin censo: el mensaje de siempre, el día que se pidió junto a «Día del censo» y el filtro para elegir otro.
+    const sinCenso = (await nav.get('/revision?dia=2026-01-01')).texto;
+    assert.ok(sinCenso.includes('No hay censo del 2026/01/01. Elige otro día o súbelo desde «Censo».'));
+    assert.ok(sinCenso.includes(VIENDO('2026/01/01')));
+    assert.ok(sinCenso.includes(CAMPO_VACIO));
+  });
+});
+
+test('HU-05.1 · enmienda 28 · escribir el día lo filtra: «2026/11/05» (también sin ceros) lleva a ?dia=2026-11-05 y la dirección sigue en AAAA-MM-DD', async () => {
+  const { app, sembrar } = preparar();
+  await sembrar('2026-11-05', [paciente(4, 'UCI')]);
+  await sembrar('2026-11-06', [paciente(5, 'UCI')]);
+  await conServidor(app, async (servidor) => {
+    const nav = await entrar(servidor);
+    for (const [escrito, esperado] of [['2026/11/05', '2026-11-05'], ['2026/1/5', '2026-01-05'], ['  2026/11/05 ', '2026-11-05'], ['2026-11-05 ', '2026-11-05']]) {
+      const respuesta = await nav.get(`/revision?dia=${encodeURIComponent(escrito)}&actual=2026-11-06`);
+      assert.equal(respuesta.estado, 303, JSON.stringify(escrito));
+      assert.equal(respuesta.ubicacion, `/revision?dia=${esperado}`, JSON.stringify(escrito));
+    }
+    const limpio = await nav.get('/revision?dia=2026-11-05');
+    assert.equal(limpio.estado, 200, 'ya escrito en AAAA-MM-DD no se vuelve a mandar');
+    assert.ok(limpio.texto.includes('Revisión del censo del 2026/11/05'));
+  });
+});
+
+test('HU-05.1 · enmienda 28 · si algo mal llega al servidor (sin JavaScript), no hay aviso: se queda en el censo que estaba, o en el más reciente', async () => {
+  const { app, sembrar } = preparar();
+  await sembrar('2026-11-05', [paciente(4, 'UCI')]);
+  await sembrar('2026-11-06', [paciente(5, 'UCI')]);
+  await conServidor(app, async (servidor) => {
+    const nav = await entrar(servidor);
+    for (const malo of ['18/11/2026', '2026/13/40', '2026/02/30', 'ayer', '2026/11', '<script>alert(1)</script>']) {
+      const pagina = await nav.get(`/revision?dia=${encodeURIComponent(malo)}&actual=2026-11-05`);
+      assert.equal(pagina.estado, 200, JSON.stringify(malo));
+      assert.ok(pagina.texto.includes('Revisión del censo del 2026/11/05'), `${JSON.stringify(malo)}: sigue en el censo que estaba`);
+      assert.ok(pagina.texto.includes(ERROR_ESCONDIDO), `${JSON.stringify(malo)}: ningún aviso del servidor`);
+      assert.ok(!pagina.texto.includes('<script>alert'), 'CL-05: lo escrito no se repite en la página');
+    }
+    for (const ruta of ['/revision?dia=hola', '/revision?dia=hola&actual=nada', '/revision?dia=hola&actual=2026-02-30']) {
+      const pagina = await nav.get(ruta);
+      assert.equal(pagina.estado, 200, ruta);
+      assert.ok(pagina.texto.includes('Revisión del censo del 2026/11/06'), `${ruta}: el más reciente`);
+    }
+  });
+});
+
+test('HU-05.1 · enmienda 28 · sin censos no hay filtro, y el ejemplo cambia con el día', async () => {
+  // 23:30 del 07/11 en Colombia; dos horas después ya es el 08/11 (la sesión aguanta 8 horas sin uso).
+  let ahora = Date.parse('2026-11-08T04:30:00Z');
+  const { app, sembrar } = preparar({ reloj: () => ahora });
+  await conServidor(app, async (servidor) => {
+    const nav = await entrar(servidor);
+    const vacia = (await nav.get('/revision')).texto;
+    assert.ok(vacia.includes('Todavía no hay censos. Sube el primero desde «Censo».'));
+    assert.ok(!vacia.includes('id="dia"') && !vacia.includes('fecha-escrita'), 'sin censos no hay nada que filtrar');
+
+    await sembrar('2026-11-06', [paciente(3, 'UCI')]);
+    assert.ok((await nav.get('/revision')).texto.includes('placeholder="2026/11/07"'));
+    ahora += 2 * 60 * 60 * 1000;
+    const otro = (await nav.get('/revision')).texto;
+    assert.ok(otro.includes('placeholder="2026/11/08"'), 'el ejemplo del día siguiente');
+    assert.equal(avisosDe(otro).separador, 'La fecha debe tener «/» o «-» después del año y del mes: 2026/11/08.');
   });
 });
 
@@ -147,11 +265,11 @@ test('HU-05.5 · el aviso del censo anterior con pacientes sin revisar lleva a e
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     const { texto } = await nav.get('/revision');
-    assert.ok(texto.includes('<a href="/revision?dia=2026-11-05">El censo del 05/11/2026 tiene 2 pacientes sin revisar.</a>'));
-    assert.ok(texto.includes('<a href="/revision?dia=2026-11-04">El censo del 04/11/2026 tiene 1 paciente sin revisar.</a>'));
+    assert.ok(texto.includes('<a href="/revision?dia=2026-11-05">El censo del 2026/11/05 tiene 2 pacientes sin revisar.</a>'));
+    assert.ok(texto.includes('<a href="/revision?dia=2026-11-04">El censo del 2026/11/04 tiene 1 paciente sin revisar.</a>'));
     const delCinco = await nav.get('/revision?dia=2026-11-05');
-    assert.ok(delCinco.texto.includes('El censo del 04/11/2026 tiene 1 paciente sin revisar.'));
-    assert.ok(!delCinco.texto.includes('El censo del 06/11/2026'));
+    assert.ok(delCinco.texto.includes('El censo del 2026/11/04 tiene 1 paciente sin revisar.'));
+    assert.ok(!delCinco.texto.includes('El censo del 2026/11/06'));
   });
 });
 
@@ -188,7 +306,7 @@ test('HU-06.2 · RN-05 · RN-08 · "Entrevistar" crea la entrevista Pendiente y 
     assert.ok(texto.includes('<details class="revisados" id="revisados">'), 'HU-05.3: "Ya revisados" llega plegado');
     assert.ok(texto.includes('<summary>Ya revisados (1)</summary>'));
     assert.ok(texto.indexOf('id="titulo-por-revisar"') < texto.indexOf('id="revisados"'), 'HU-05.3: abajo de "Por revisar"');
-    assert.ok(texto.includes('<p class="candidato__decision">🟢 Entrevistar · ANA PRUEBA · 07/11/2026 10:00</p>'));
+    assert.ok(texto.includes('<p class="candidato__decision">🟢 Entrevistar · ANA PRUEBA · 2026/11/07 10:00</p>'));
     assert.ok(texto.includes('<h3 class="grupo__titulo">UCI · 1</h3>'), 'en "Por revisar" queda uno');
   });
 });
@@ -205,7 +323,7 @@ test('HU-06.3 · "No entrevistar" pasa a "Ya revisados" con 🔴 y no crea entre
     assert.equal(c.decision, 'no_entrevistar');
     assert.equal(base.entrevistas.size, 0);
     const { texto } = await nav.get('/revision');
-    assert.ok(texto.includes('<p class="candidato__decision">🔴 No entrevistar · ANA PRUEBA · 07/11/2026 10:00</p>'));
+    assert.ok(texto.includes('<p class="candidato__decision">🔴 No entrevistar · ANA PRUEBA · 2026/11/07 10:00</p>'));
     assert.ok(texto.includes('Ya se revisaron todos los pacientes de este censo.'));
   });
 });
@@ -393,11 +511,11 @@ test('base · un día sin censo o mal escrito no rompe nada', async () => {
     await sembrar('2026-11-06', [paciente(3, 'UCI')]);
     const sinCenso = await nav.get('/revision?dia=2026-01-01');
     assert.equal(sinCenso.estado, 200);
-    assert.ok(sinCenso.texto.includes('No hay censo del 01/01/2026. Elige otro día o súbelo desde «Censo».'));
+    assert.ok(sinCenso.texto.includes('No hay censo del 2026/01/01. Elige otro día o súbelo desde «Censo».'));
     for (const dia of ['no-es-fecha', '2026-02-30', '<script>alert(1)</script>']) {
       const pagina = await nav.get(`/revision?dia=${encodeURIComponent(dia)}`);
       assert.equal(pagina.estado, 200, dia);
-      assert.ok(pagina.texto.includes('Revisión del censo del 06/11/2026'), `${dia}: muestra el más reciente`);
+      assert.ok(pagina.texto.includes('Revisión del censo del 2026/11/06'), `${dia}: muestra el más reciente`);
       assert.ok(!pagina.texto.includes('<script>alert'), dia);
     }
   });
@@ -413,12 +531,12 @@ test('RN-03 · aclaración 2026-11-11 · decidido en un censo posterior: aparece
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     const hoy = await nav.get('/revision');
-    assert.ok(hoy.texto.includes('El censo del 05/11/2026 tiene 1 paciente sin revisar.'), 'cuenta solo al que de verdad falta');
+    assert.ok(hoy.texto.includes('El censo del 2026/11/05 tiene 1 paciente sin revisar.'), 'cuenta solo al que de verdad falta');
 
     const { texto } = await nav.get('/revision?dia=2026-11-05');
     assert.ok(texto.includes('<summary>Ya revisados (1)</summary>'));
     assert.ok(texto.includes('🔴 No entrevistar · BETO PRUEBA'));
-    assert.ok(texto.includes('<a href="/revision?dia=2026-11-06">Se decidió en el censo del 06/11/2026.</a>'));
+    assert.ok(texto.includes('<a href="/revision?dia=2026-11-06">Se decidió en el censo del 2026/11/06.</a>'));
     assert.equal(cuantos(texto, /<summary>Cambiar decisión<\/summary>/g), 0);
 
     const aqui = await decidir(nav, { candidato: String(viejo.id), decision: 'entrevistar', desde: '', dia: '2026-11-05' });
@@ -437,9 +555,9 @@ test('HU-07.1 · HU-07.2 · un rojo de un censo anterior vuelve a "Por revisar" 
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     const { texto } = await nav.get('/revision');
-    assert.ok(texto.includes('<p class="candidato__aviso">El 05/11/2026 se marcó como NO entrevistar (por BETO PRUEBA).</p>'));
+    assert.ok(texto.includes('<p class="candidato__aviso">El 2026/11/05 se marcó como NO entrevistar (por BETO PRUEBA).</p>'));
     assert.equal(cuantos(texto, /class="candidato__aviso"/g), 1, 'solo el que tuvo el rojo');
-    const enPorRevisar = texto.indexOf('id="titulo-por-revisar"') < texto.indexOf('El 05/11/2026 se marcó');
+    const enPorRevisar = texto.indexOf('id="titulo-por-revisar"') < texto.indexOf('El 2026/11/05 se marcó');
     assert.ok(enPorRevisar, 'en "Por revisar" (RN-04)');
 
     const respuesta = await decidir(nav, { candidato: String(hoy.id), decision: 'entrevistar', desde: '', dia: '2026-11-06' });
@@ -507,8 +625,8 @@ test('HU-07.1 · con dos rojos anteriores, el aviso es del más reciente', async
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     const { texto } = await nav.get('/revision');
-    assert.ok(texto.includes('El 05/11/2026 se marcó como NO entrevistar (por BETO PRUEBA).'));
-    assert.ok(!texto.includes('El 04/11/2026 se marcó'), 'solo el más reciente');
+    assert.ok(texto.includes('El 2026/11/05 se marcó como NO entrevistar (por BETO PRUEBA).'));
+    assert.ok(!texto.includes('El 2026/11/04 se marcó'), 'solo el más reciente');
   });
 });
 
@@ -525,6 +643,6 @@ test('RN-03 · HU-07 · rojo y después verde en un censo del medio: ya está re
     const { texto } = await nav.get('/revision');
     assert.equal(cuantos(texto, /class="candidato__aviso"/g), 0);
     assert.ok(texto.includes('<summary>Ya revisados (1)</summary>'));
-    assert.ok(texto.includes('<a href="/revision?dia=2026-11-05">Se decidió en el censo del 05/11/2026.</a>'));
+    assert.ok(texto.includes('<a href="/revision?dia=2026-11-05">Se decidió en el censo del 2026/11/05.</a>'));
   });
 });

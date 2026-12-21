@@ -11,11 +11,12 @@ const { inventarFilas, escribirCenso, escribirCensoXls } = require('../scripts/c
 const { leerCenso, TAMANO_MAXIMO } = require('../lib/censo');
 const { armarResumen } = require('../lib/resumen-censo');
 const { esCandidato } = require('../lib/reglas');
+const { camposObligatorios } = require('./ayudantes/obligatorios');
 
 const NO_ES_XLSX = 'El archivo debe ser el censo en Excel (.xlsx o .xls).';
 const MUY_GRANDE = 'El archivo pesa más de 5 MB. El censo normal pesa mucho menos: revisa que sea el archivo correcto.';
 const SIN_ENCABEZADOS = 'Este archivo no parece el censo consolidado: no encontré las columnas Piso, Cama Asignada, Identificación, Nombre, Fecha Ingreso y Días.';
-const YA_EXISTE = 'Ya hay un censo del 06/11/2026. Se agregarán solo los pacientes nuevos; lo que ya se revisó se conserva.';
+const YA_EXISTE = 'Ya hay un censo del 2026/11/06. Se agregarán solo los pacientes nuevos; lo que ya se revisó se conserva.';
 const FECHA_NO_VALIDA = 'Elige una fecha del censo que exista y que no sea posterior a hoy.';
 
 // 7 de noviembre de 2026 a las 10:00 en Colombia: "hoy" es 2026-11-07.
@@ -67,7 +68,7 @@ test('HU-04.1 · HU-04.2 · leer da el resumen y NO guarda nada ("Cancelar" no d
     const respuesta = await nav.subir('/censo/leer', archivo);
     assert.equal(respuesta.estado, 200);
     const resumen = json(respuesta);
-    assert.equal(resumen.linea, `Censo del 06/11/2026 · 47 pacientes · ${esperado.paraRevisar} para revisar`);
+    assert.equal(resumen.linea, `Censo del 2026/11/06 · 47 pacientes · ${esperado.paraRevisar} para revisar`);
     assert.ok(esperado.paraRevisar > 0);
     assert.equal(resumen.sinFecha, false);
     assert.deepEqual(resumen.avisos, []);
@@ -94,7 +95,7 @@ test('HU-04.2 · al confirmar se guardan solo los candidatos y se va a la revisi
 
     const revision = await nav.get(datos.redirigir);
     assert.equal(revision.estado, 200);
-    assert.ok(revision.texto.includes('Revisión del censo del 06/11/2026'));
+    assert.ok(revision.texto.includes('Revisión del censo del 2026/11/06'));
     assert.ok(revision.texto.includes('<h2 id="titulo-por-revisar">Por revisar</h2>'));
     assert.equal((revision.texto.match(/<li class="candidato" /g) ?? []).length, candidatos.length);
   });
@@ -151,7 +152,7 @@ test('HU-04.5 · sin "Generado el": la página trae el selector con hoy (y no de
   await conServidor(app, async (servidor) => {
     const { pagina } = await entrarYAbrirCenso(servidor);
     assert.ok(pagina.texto.includes('No encontré la fecha del censo. Elígela:'));
-    assert.ok(pagina.texto.includes('<input type="date" id="fecha" value="2026-11-07" max="2026-11-07">'));
+    assert.ok(pagina.texto.includes('<input type="date" id="fecha" value="2026-11-07" max="2026-11-07" required>'));
   });
 });
 
@@ -168,7 +169,7 @@ test('HU-04.5 · sin "Generado el", el resumen pide la fecha y se guarda con la 
 
     const elegida = json(await nav.subir('/censo/leer?fecha=2026-11-05', sinFecha));
     assert.equal(elegida.fecha, '2026-11-05');
-    assert.match(elegida.linea, /^Censo del 05\/11\/2026 · /);
+    assert.match(elegida.linea, /^Censo del 2026\/11\/05 · /);
 
     const sinGuardar = await nav.subir('/censo/guardar', sinFecha);
     assert.equal(sinGuardar.estado, 400);
@@ -205,7 +206,7 @@ test('HU-04.5 · un archivo con fecha posterior a hoy se rechaza (hoy sí, maña
       const respuesta = await nav.subir(ruta, deManana);
       assert.equal(respuesta.estado, 400, ruta);
       assert.deepEqual(json(respuesta), {
-        error: 'La fecha del censo (08/11/2026) es posterior a hoy. Revisa que sea el archivo correcto.',
+        error: 'La fecha del censo (2026/11/08) es posterior a hoy. Revisa que sea el archivo correcto.',
         codigo: 'FECHA_FUTURA',
       });
     }
@@ -352,5 +353,16 @@ test('HU-04.10 · subir un .xls binario viejo da su propio mensaje y no guarda n
       });
     }
     assert.equal(base.llamadas.length, 0);
+  });
+});
+
+test('RNF-17 · Subir censo: el archivo lleva «*», y la fecha también (solo se ve cuando el archivo no la trae)', async () => {
+  const { app } = preparar();
+  await conServidor(app, async (base) => {
+    const { pagina } = await entrarYAbrirCenso(base);
+    assert.deepEqual(camposObligatorios(pagina.texto), [
+      { nombre: 'Archivo del censo', requerido: true },
+      { nombre: 'No encontré la fecha del censo. Elígela:', requerido: true },
+    ]);
   });
 });

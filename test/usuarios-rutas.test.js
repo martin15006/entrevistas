@@ -6,6 +6,7 @@ const { crearApp } = require('../app');
 const { CONFIG, conServidor } = require('./ayudantes/servidor');
 const { crearSupabaseFalso, crearNavegador, SESION_FALSA } = require('./ayudantes/supabase-falso');
 const { crearCuentasFalsas } = require('./ayudantes/cuentas-falsas');
+const { camposObligatorios } = require('./ayudantes/obligatorios');
 
 const LUIS = 'aaaaaaaa-0000-4000-8000-000000000001';
 const ANA = 'aaaaaaaa-0000-4000-8000-000000000002';
@@ -553,5 +554,32 @@ test('base · un aviso inventado en la dirección no muestra nada; si Supabase f
     assert.equal(caido.estado, 503);
     assert.ok(caido.texto.includes('Algo salió mal. Inténtalo de nuevo en un momento.'));
     assert.equal(perfilDe(falso, ANA).activo, true);
+  });
+});
+
+test('RNF-17 · Usuarios: el modal y cada página sin JavaScript marcan con «*» los campos que su acción exige', async () => {
+  const { app } = preparar();
+  await conServidor(app, async (base) => {
+    const luis = await comoLuis(base);
+    const confirmar = { nombre: 'Escribe tu contraseña para confirmar', requerido: true };
+    // El modal sirve a todas las acciones: el script muestra solo los campos de cada una; la contraseña de la cuenta
+    // recibe su nombre según la acción, así que en la página todavía no lo tiene.
+    assert.deepEqual(camposObligatorios((await luis.get('/usuarios')).texto), [
+      { nombre: 'Nombre', requerido: true },
+      { nombre: 'Correo', requerido: true },
+      { nombre: 'Rol', requerido: true },
+      { nombre: '', requerido: true },
+      confirmar,
+    ]);
+    const paginas = {
+      '/usuarios/nueva': ['Nombre', 'Correo', 'Rol', 'Contraseña temporal'],
+      [`/usuarios/${ANA}/editar`]: ['Nombre', 'Rol'],
+      [`/usuarios/${ANA}/contrasena`]: ['Contraseña temporal nueva'],
+      [`/usuarios/${BETO}/desactivar`]: [],
+    };
+    for (const [ruta, campos] of Object.entries(paginas)) {
+      const marcados = camposObligatorios((await luis.get(ruta)).texto);
+      assert.deepEqual(marcados, [...campos.map((nombre) => ({ nombre, requerido: true })), confirmar], ruta);
+    }
   });
 });

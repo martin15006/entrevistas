@@ -6,6 +6,7 @@ const { crearApp } = require('../app');
 const { CONFIG, conServidor } = require('./ayudantes/servidor');
 const { crearSupabaseFalso, crearNavegador, SESION_FALSA } = require('./ayudantes/supabase-falso');
 const { crearCuentasFalsas } = require('./ayudantes/cuentas-falsas');
+const { camposObligatorios } = require('./ayudantes/obligatorios');
 
 const LUIS = 'bbbbbbbb-0000-4000-8000-000000000001';
 const ANA = 'bbbbbbbb-0000-4000-8000-000000000002';
@@ -204,5 +205,17 @@ test('HU-01.1 · sin sesión, "Mi cuenta" lleva a "Iniciar sesión"', async () =
     assert.equal((await nav.get('/cuenta')).ubicacion, '/login');
     await nav.get('/login');
     assert.equal((await nav.post('/cuenta', { actual: 'x', nueva: 'clave-nueva-1', repetida: 'clave-nueva-1' })).ubicacion, '/login');
+  });
+});
+
+test('RNF-17 · Mi cuenta: la contraseña actual, la nueva y su repetición llevan «*» y su campo dice required', async () => {
+  const { app } = preparar();
+  await conServidor(app, async (base) => {
+    const { pagina } = await entrar(base, 'ana@prueba.test', 'clave-ana-123');
+    assert.deepEqual(camposObligatorios(pagina), [
+      { nombre: 'Contraseña actual', requerido: true },
+      { nombre: 'Contraseña nueva', requerido: true },
+      { nombre: 'Repite la contraseña nueva', requerido: true },
+    ]);
   });
 });

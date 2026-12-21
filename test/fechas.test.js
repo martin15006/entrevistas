@@ -6,6 +6,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const {
   hoyBogota, horaBogota, esFechaIso, desdeFechaCorta, fechaCorta, fechaYHora, diaEnLetras, fechaIsoDesdeCelda,
+  leerDiaEscrito, diaEscrito, leerDia,
 } = require('../lib/fechas');
 
 // 03:30 en UTC del 7 de noviembre = 22:30 del 6 de noviembre en Colombia (UTC-5).
@@ -47,12 +48,14 @@ test('base · solo se aceptan fechas que existen', () => {
   assert.equal(esFechaIso('06/11/2026'), false);
 });
 
-test('base · DD/MM/AAAA ida y vuelta', () => {
+test('base · el censo de la clínica trae DD/MM/AAAA (se lee así); la app muestra siempre AAAA/MM/DD (enmienda 32)', () => {
   assert.equal(desdeFechaCorta('06/11/2026'), '2026-11-06');
   assert.equal(desdeFechaCorta('6/11/2026'), '2026-11-06');
   assert.equal(desdeFechaCorta('31/02/2026'), null);
   assert.equal(desdeFechaCorta(''), null);
-  assert.equal(fechaCorta('2026-11-06'), '06/11/2026');
+  assert.equal(fechaCorta('2026-11-06'), '2026/11/06');
+  assert.equal(fechaCorta('2026-01-05'), '2026/01/05');
+  for (const malo of ['2026-02-30', '06/11/2026', '2026/11/06', '', null, undefined, 5]) assert.equal(fechaCorta(malo), '', String(malo));
 });
 
 test('base · la fecha de ingreso se lee venga como texto o como fecha de Excel', () => {
@@ -65,10 +68,60 @@ test('base · la fecha de ingreso se lee venga como texto o como fecha de Excel'
   assert.equal(fechaIsoDesdeCelda(new Date('no')), null);
 });
 
-test('HU-11.2 · fechaYHora: "DD/MM/AAAA HH:MM" en Colombia, también si en UTC ya es el otro día', () => {
-  assert.equal(fechaYHora('2026-11-07T03:30:00Z'), '06/11/2026 22:30');
-  assert.equal(fechaYHora('2026-11-07T14:00:00.123456+00:00'), '07/11/2026 09:00');
+test('HU-11.2 · enmienda 32 · fechaYHora: "AAAA/MM/DD HH:MM" en Colombia, también si en UTC ya es el otro día', () => {
+  assert.equal(fechaYHora('2026-11-07T03:30:00Z'), '2026/11/06 22:30');
+  assert.equal(fechaYHora('2026-11-07T14:00:00.123456+00:00'), '2026/11/07 09:00');
   assert.equal(fechaYHora(null), '');
   assert.equal(fechaYHora(undefined), '');
   assert.equal(fechaYHora('no es una hora'), '');
+});
+
+test('HU-08.3 · HU-17.1 · enmienda 26 · leerDiaEscrito: "AAAA/MM/DD", también sin ceros y con espacios alrededor', () => {
+  assert.equal(leerDiaEscrito('2026/12/18'), '2026-12-18');
+  assert.equal(leerDiaEscrito('2026/1/5'), '2026-01-05');
+  assert.equal(leerDiaEscrito('2026/01/5'), '2026-01-05');
+  assert.equal(leerDiaEscrito('  2026/12/18 '), '2026-12-18');
+  assert.equal(leerDiaEscrito('2028/02/29'), '2028-02-29', 'un año bisiesto');
+  assert.equal(leerDiaEscrito('2026/12/31'), '2026-12-31', 'el último día');
+});
+
+test('HU-08.3 · HU-17.1 · enmienda 32 · leerDiaEscrito: también con «-» (el teclado numérico del celular no trae la «/»), con o sin ceros, y mezclando los dos', () => {
+  assert.equal(leerDiaEscrito('2026-12-18'), '2026-12-18');
+  assert.equal(leerDiaEscrito('2026-1-5'), '2026-01-05');
+  assert.equal(leerDiaEscrito('2026-01-5'), '2026-01-05');
+  assert.equal(leerDiaEscrito('  2026-12-18 '), '2026-12-18');
+  assert.equal(leerDiaEscrito('2026-12/5'), '2026-12-05', 'mezclados');
+  assert.equal(leerDiaEscrito('2026/12-5'), '2026-12-05', 'mezclados al revés');
+  assert.equal(leerDiaEscrito('2028-02-29'), '2028-02-29', 'un año bisiesto');
+});
+
+test('HU-08.3 · HU-17.1 · enmienda 26 · leerDiaEscrito: lo que no es una fecha en ese orden da null', () => {
+  for (const malo of [
+    '18/12/2026', '12/18/2026', '26/12/18', '2026/18/12',
+    '2026/13/01', '2026/00/10', '2026/12/00', '2026/12/32', '2026/02/30', '2026/2/29', '2026/04/31',
+    '0000/01/01', '20260/12/18', '2026/12/180', '2026//12/18', '2026/12/18/', '2026/12/18x', 'x2026/12/18',
+    '18-12-2026', '2026.12.18', '2026 12 18', '2026,12,18', '2026/12', '2026-12', '2026', 'hoy', '', '   ',
+    '2026--12-18', '2026-12-', '-2026-12-18', '2026-13-01', '2026-02-30', '2026-12-18-5', '2026-12-18x',
+    '٢٠٢٦/١٢/١٨', '2026/12/18\n2026/12/19',
+  ]) assert.equal(leerDiaEscrito(malo), null, JSON.stringify(malo));
+  for (const noTexto of [null, undefined, 20261218, {}, [], ['2026/12/18'], true]) {
+    assert.equal(leerDiaEscrito(noTexto), null, String(noTexto));
+  }
+});
+
+test('HU-08.3 · HU-17.1 · enmienda 26 · diaEscrito: de "AAAA-MM-DD" a "AAAA/MM/DD" (lo que se ve dentro del campo)', () => {
+  assert.equal(diaEscrito('2026-12-18'), '2026/12/18');
+  assert.equal(diaEscrito('2026-01-05'), '2026/01/05');
+  for (const malo of ['2026-02-30', '2026/12/18', '18/12/2026', '', null, undefined, 5]) assert.equal(diaEscrito(malo), '', String(malo));
+  assert.equal(leerDiaEscrito(diaEscrito('2026-11-07')), '2026-11-07', 'lo que se muestra se vuelve a leer igual');
+});
+
+test('HU-08.3 · HU-17.1 · enmienda 26 · leerDia: lo escrito a mano o lo que ya viaja en la dirección (AAAA-MM-DD)', () => {
+  assert.equal(leerDia('2026/12/18'), '2026-12-18');
+  assert.equal(leerDia('2026-12-18'), '2026-12-18');
+  assert.equal(leerDia(' 2026-12-18 '), '2026-12-18');
+  assert.equal(leerDia('2026-1-5'), '2026-01-05', 'enmienda 32: también sin ceros');
+  for (const malo of ['18/12/2026', '2026-13-01', '2026-02-30', '<b>', '', null, undefined, ['2026-12-18']]) {
+    assert.equal(leerDia(malo), null, String(malo));
+  }
 });

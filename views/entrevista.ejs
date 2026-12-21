@@ -81,10 +81,10 @@
           <fieldset class="paciente-a-mano">
             <legend class="campo__nombre">Paciente</legend>
             <% for (const [nombre, rotulo] of [['piso', 'Servicio'], ['cama', 'Cama'], ['nombre', 'Nombre'], ['cedula', 'Cédula']]) { %>
-            <div class="campo">
+            <div class="campo campo--obligatorio">
               <label class="campo__nombre" for="<%= nombre %>"><%= rotulo %></label>
               <%# La cédula se escribe con puntos o espacios si quieren: el servidor los quita. %>
-              <input id="<%= nombre %>" name="<%= nombre %>" type="text" autocomplete="off"
+              <input id="<%= nombre %>" name="<%= nombre %>" type="text" autocomplete="off" required
                      maxlength="<%= nombre === 'cedula' ? 30 : v.maximosPaciente[nombre] %>"<% if (nombre === 'nombre' || nombre === 'cedula') { %> autocapitalize="characters"<% } %>
                      value="<%= v.valoresPaciente[nombre] %>" aria-describedby="error-<%= nombre %>"<% if (v.errores[nombre]) { %> aria-invalid="true"<% } %>>
               <p id="error-<%= nombre %>" class="campo__error"<% if (!v.errores[nombre]) { %> hidden<% } %>><%= v.errores[nombre] || '' %></p>
@@ -93,17 +93,17 @@
           </fieldset>
           <% } %>
 
-          <div class="campo">
+          <div class="campo campo--obligatorio">
             <label class="campo__nombre" for="edad">Edad</label>
             <%# El largo se mide después de dejar solo los números (así pegar "300 123 4567" no se corta). %>
-            <input id="edad" name="edad" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="20" autocomplete="off"
+            <input id="edad" name="edad" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="20" autocomplete="off" required
                    value="<%= v.valores.edad %>" aria-describedby="error-edad"<% if (v.errores.edad) { %> aria-invalid="true"<% } %>>
             <p id="error-edad" class="campo__error"<% if (!v.errores.edad) { %> hidden<% } %>><%= v.errores.edad || '' %></p>
           </div>
 
-          <div class="campo">
+          <div class="campo campo--obligatorio">
             <label class="campo__nombre" for="fecha_accidente">Fecha del accidente</label>
-            <input id="fecha_accidente" name="fecha_accidente" type="date" max="<%= v.hoy %>"
+            <input id="fecha_accidente" name="fecha_accidente" type="date" max="<%= v.hoy %>" required
                    value="<%= v.valores.fecha_accidente %>" aria-describedby="error-fecha_accidente"<% if (v.errores.fecha_accidente) { %> aria-invalid="true"<% } %>>
             <p id="error-fecha_accidente" class="campo__error"<% if (!v.errores.fecha_accidente) { %> hidden<% } %>><%= v.errores.fecha_accidente || '' %></p>
           </div>
@@ -115,9 +115,9 @@
             <p id="error-hora_accidente" class="campo__error" hidden></p>
           </div>
 
-          <div class="campo">
+          <div class="campo campo--obligatorio">
             <label class="campo__nombre" for="lugar">Lugar del accidente</label>
-            <input id="lugar" name="lugar" type="text" maxlength="<%= v.maximos.lugar %>" autocomplete="off"
+            <input id="lugar" name="lugar" type="text" maxlength="<%= v.maximos.lugar %>" autocomplete="off" required
                    value="<%= v.valores.lugar %>" aria-describedby="error-lugar"<% if (v.errores.lugar) { %> aria-invalid="true"<% } %>>
             <p id="error-lugar" class="campo__error"<% if (!v.errores.lugar) { %> hidden<% } %>><%= v.errores.lugar || '' %></p>
           </div>
@@ -136,30 +136,30 @@
             <p id="error-telefono" class="campo__error"<% if (!v.errores.telefono) { %> hidden<% } %>><%= v.errores.telefono || '' %></p>
           </div>
 
-          <fieldset class="declaracion" aria-describedby="error-tipo_declaracion">
+          <fieldset class="declaracion campo--obligatorio" aria-describedby="error-tipo_declaracion">
             <legend class="campo__nombre">Declaración</legend>
             <div class="declaracion__tipos" id="tipo_declaracion">
               <% for (const tipo of v.tipos) { %>
-                <input class="declaracion__opcion" type="radio" id="<%= tipo.id %>" name="tipo_declaracion" value="<%= tipo.valor %>"<% if (tipo.elegido) { %> checked<% } %>>
+                <input class="declaracion__opcion" type="radio" id="<%= tipo.id %>" name="tipo_declaracion" value="<%= tipo.valor %>" required<% if (tipo.elegido) { %> checked<% } %>>
                 <label class="declaracion__boton" for="<%= tipo.id %>"><%= tipo.texto %></label>
               <% } %>
             </div>
             <p id="error-tipo_declaracion" class="campo__error"<% if (!v.errores.tipo_declaracion) { %> hidden<% } %>><%= v.errores.tipo_declaracion || '' %></p>
 
-            <div class="campo">
+            <div class="campo campo--obligatorio">
               <label class="campo__nombre" for="relato">Relato</label>
-              <textarea id="relato" name="relato" rows="5" maxlength="<%= v.maximos.relato %>"
+              <textarea id="relato" name="relato" rows="5" maxlength="<%= v.maximos.relato %>" required
                         aria-describedby="contador-relato error-relato"<% if (v.errores.relato) { %> aria-invalid="true"<% } %>><%= v.valores.relato %></textarea>
               <p id="contador-relato" class="declaracion__contador" aria-live="polite"><%= v.contador %></p>
               <p id="error-relato" class="campo__error"<% if (!v.errores.relato) { %> hidden<% } %>><%= v.errores.relato || '' %></p>
             </div>
           </fieldset>
 
-          <div class="campo">
+          <div class="campo campo--obligatorio">
             <label class="campo__nombre" for="placa">Placa</label>
             <div class="placa">
               <%# maxlength 9 por si se escribe con espacio o guion. %>
-              <input id="placa" name="placa" type="text" maxlength="9" autocomplete="off" autocapitalize="characters"
+              <input id="placa" name="placa" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" required
                      value="<%= v.valores.placa %>" aria-describedby="error-placa"<% if (v.valores.placa_no_sabe) { %> disabled<% } %><% if (v.errores.placa) { %> aria-invalid="true"<% } %>>
               <label class="placa__no-sabe">
                 <input id="placa_no_sabe" name="placa_no_sabe" type="checkbox" value="si"<% if (v.valores.placa_no_sabe) { %> checked<% } %>>

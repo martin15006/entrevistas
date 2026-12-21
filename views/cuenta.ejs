@@ -35,15 +35,15 @@
             <p class="aviso aviso--error" role="alert"><%= locals.error %></p>
           <% } %>
           <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
-          <label class="campo">
+          <label class="campo campo--obligatorio">
             <span class="campo__nombre">Contraseña actual</span>
             <input type="password" name="actual" maxlength="200" autocomplete="current-password" required>
           </label>
-          <label class="campo">
+          <label class="campo campo--obligatorio">
             <span class="campo__nombre">Contraseña nueva</span>
             <input type="password" name="nueva" minlength="8" maxlength="72" autocomplete="new-password" required>
           </label>
-          <label class="campo">
+          <label class="campo campo--obligatorio">
             <span class="campo__nombre">Repite la contraseña nueva</span>
             <input type="password" name="repetida" minlength="8" maxlength="72" autocomplete="new-password" required>
           </label>

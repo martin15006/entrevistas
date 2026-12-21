@@ -13,11 +13,18 @@
 
       <div class="registro__filtros">
         <form class="selector-dia registro__filtro" method="get" action="/registro">
-          <label class="campo__nombre" for="dia">Día</label>
+          <%# Si falla el script y lo escrito está mal, se vuelve al día o al mes que se estaba viendo. %>
+          <input type="hidden" name="actual" value="<%= v.viendo.valor %>">
+          <%# El día se dice junto a «Día» solo si se eligió uno con «Ver»; el campo abre vacío. %>
+          <div class="selector-dia__titulo">
+            <label class="campo__nombre" for="dia">Día</label>
+            <% if (v.diaElegido) { %><span class="selector-dia__viendo"><%= v.diaElegido %></span><% } %>
+          </div>
           <div class="selector-dia__fila">
-            <input type="date" id="dia" name="dia" value="<%= v.dia %>"<% if (v.hoy) { %> max="<%= v.hoy %>"<% } %> required>
+            <%- include('partes/fecha-escrita', { avisos: v.avisos, ejemplo: v.ejemplo, max: v.hoy }) %>
             <button type="submit" class="boton boton--secundario">Ver</button>
           </div>
+          <p class="fecha-escrita__error" id="error-dia" data-fecha-error role="alert" hidden></p>
         </form>
         <form class="selector-dia registro__filtro" method="get" action="/registro">
           <label class="campo__nombre" for="mes">Mes</label>
@@ -84,4 +91,4 @@
         </div>
       </form>
     </div>
-<%- include('partes/abajo') %>
+<%- include('partes/abajo', { scripts: ['/js/fecha-escrita.js'] }) %>

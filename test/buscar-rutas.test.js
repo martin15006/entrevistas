@@ -105,8 +105,8 @@ test('HU-13.1 · HU-13.5 · sin JavaScript: "Buscar" lleva a /buscar?b=… y lo 
       `/entrevistas/${bravo.id}/ver?desde=buscar&b=${sobre}`,
       `/entrevistas/${alvarez.id}/ver?desde=buscar&b=${sobre}`,
     ]);
-    assert.match(pagina.texto, /<span class="buscar__titulo">PEÑA BRAVO PRUEBA · 9920304050<\/span>\s*<span class="buscar__linea">Pendiente · UCI · Cama 1 · Censo del 11\/11\/2026<\/span>/);
-    assert.match(pagina.texto, /<span class="buscar__titulo">PEÑA ÁLVAREZ PRUEBA · 9910203040<\/span>\s*<span class="buscar__linea">Entrevistado · UCI · Cama 1 · Censo del 10\/11\/2026<\/span>/);
+    assert.match(pagina.texto, /<span class="buscar__titulo">PEÑA BRAVO PRUEBA · 9920304050<\/span>\s*<span class="buscar__linea">Pendiente · UCI · Cama 1 · Censo del 2026\/11\/11<\/span>/);
+    assert.match(pagina.texto, /<span class="buscar__titulo">PEÑA ÁLVAREZ PRUEBA · 9910203040<\/span>\s*<span class="buscar__linea">Entrevistado · UCI · Cama 1 · Censo del 2026\/11\/10<\/span>/);
     assert.match(pagina.texto, /id="buscar-mensaje" hidden>/, 'sin aviso');
 
     const antes = falsa.base.busquedas.length;
@@ -139,7 +139,7 @@ test('HU-13.1 · mientras se escribe (JSON): cédula por inicio sin puntos ni es
     assert.match(`/buscar?b=${datos.b}`, SOBRE_EN_LA_DIRECCION);
     assert.equal(datos.anuncio, '2 entrevistas encontradas.');
     assert.deepEqual(datos.resultados[0], {
-      id: bravo.id, titulo: 'PEÑA BRAVO PRUEBA · 9920304050', linea: 'Pendiente · UCI · Cama 1 · Censo del 11/11/2026',
+      id: bravo.id, titulo: 'PEÑA BRAVO PRUEBA · 9920304050', linea: 'Pendiente · UCI · Cama 1 · Censo del 2026/11/11',
       ver: `/entrevistas/${bravo.id}/ver?desde=buscar&b=${datos.b}`,
     });
     const abrir = (ahora) => abrirSobre(datos.b, { clave: CONFIG.claveFirma, proposito: 'buscar', ahora });

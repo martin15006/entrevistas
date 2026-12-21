@@ -18,14 +18,14 @@ function censo({ pacientes = 47, candidatos = 12, fecha = '2026-11-06', saltadas
 
 test('HU-04.1 · la línea del resumen dice la fecha, los pacientes y cuántos hay para revisar', () => {
   const resumen = armarResumen(censo());
-  assert.equal(resumen.linea, 'Censo del 06/11/2026 · 47 pacientes · 12 para revisar');
+  assert.equal(resumen.linea, 'Censo del 2026/11/06 · 47 pacientes · 12 para revisar');
   assert.equal(resumen.pacientes, 47);
   assert.equal(resumen.paraRevisar, 12);
   assert.equal(resumen.fecha, '2026-11-06');
   assert.equal(resumen.sinFecha, false);
   assert.deepEqual(resumen.avisos, []);
-  assert.equal(armarResumen(censo({ pacientes: 1, candidatos: 1 })).linea, 'Censo del 06/11/2026 · 1 paciente · 1 para revisar');
-  assert.equal(armarResumen(censo({ pacientes: 3, candidatos: 0 })).linea, 'Censo del 06/11/2026 · 3 pacientes · 0 para revisar');
+  assert.equal(armarResumen(censo({ pacientes: 1, candidatos: 1 })).linea, 'Censo del 2026/11/06 · 1 paciente · 1 para revisar');
+  assert.equal(armarResumen(censo({ pacientes: 3, candidatos: 0 })).linea, 'Censo del 2026/11/06 · 3 pacientes · 0 para revisar');
 });
 
 test('HU-04.1 · RN-01 · Quirófano no cuenta para revisar, aunque tenga día 0', () => {
@@ -44,13 +44,13 @@ test('HU-04.5 · sin "Generado el", el resumen pide la fecha; con la elegida, la
   const elegida = armarResumen(sinFecha, { fecha: '2026-11-05' });
   assert.equal(elegida.sinFecha, true, 'el selector sigue a la vista para poder cambiarla');
   assert.equal(elegida.fecha, '2026-11-05');
-  assert.equal(elegida.linea, 'Censo del 05/11/2026 · 47 pacientes · 12 para revisar');
+  assert.equal(elegida.linea, 'Censo del 2026/11/05 · 47 pacientes · 12 para revisar');
 });
 
 test('HU-04.7 · si ya hay un censo de ese día, el resumen lo avisa con el texto exacto', () => {
   const resumen = armarResumen(censo(), { yaExiste: true });
   assert.deepEqual(resumen.avisos, [
-    'Ya hay un censo del 06/11/2026. Se agregarán solo los pacientes nuevos; lo que ya se revisó se conserva.',
+    'Ya hay un censo del 2026/11/06. Se agregarán solo los pacientes nuevos; lo que ya se revisó se conserva.',
   ]);
 });
 

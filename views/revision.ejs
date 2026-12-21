@@ -5,19 +5,22 @@
              data-mensaje-conexion="<%= locals.mensajes.conexion %>"
              data-mensaje-pedir-si="<%= locals.mensajes.pedirSi %>"
              data-mensaje-cancelar="<%= locals.mensajes.cancelar %>">
-      <h1 id="titulo-revision"><%= r.censo ? `Revisión del censo del ${r.censo.fechaTexto}` : 'Revisión' %></h1>
+      <h1 id="titulo-revision"><%= r.censo ? `Revisión del censo del ${r.censo.fechaEscrita}` : 'Revisión' %></h1>
 
-      <% if (r.dias.length > 0) { %>
+      <% if (r.hayCensos) { %>
         <form class="selector-dia" method="get" action="/revision">
-          <label class="campo__nombre" for="dia">Día del censo</label>
+          <%# Si falla el script y lo escrito está mal, se vuelve a este censo. %>
+          <input type="hidden" name="actual" value="<%= r.censo ? r.censo.fecha : '' %>">
+          <%# El día se dice junto a «Día del censo» solo si se eligió uno con «Ver»; el campo abre vacío. %>
+          <div class="selector-dia__titulo">
+            <label class="campo__nombre" for="dia">Día del censo</label>
+            <% if (r.diaElegido) { %><span class="selector-dia__viendo"><%= r.diaElegido %></span><% } %>
+          </div>
           <div class="selector-dia__fila">
-            <select id="dia" name="dia">
-              <% for (const dia of r.dias) { %>
-                <option value="<%= dia.valor %>"<% if (dia.elegido) { %> selected<% } %>><%= dia.texto %></option>
-              <% } %>
-            </select>
+            <%- include('partes/fecha-escrita', { avisos: r.textosFecha, ejemplo: r.ejemplo }) %>
             <button type="submit" class="boton boton--secundario">Ver</button>
           </div>
+          <p class="fecha-escrita__error" id="error-dia" data-fecha-error role="alert" hidden></p>
         </form>
       <% } %>
 
@@ -27,4 +30,4 @@
     <p id="estado-revision" class="aviso aviso--exito aviso--flotante" role="status" hidden></p>
     <p id="aviso-revision" class="aviso aviso--error aviso--flotante" role="alert" hidden></p>
     <%- include('partes/dialogo') %>
-<%- include('partes/abajo', { scripts: ['/js/dialogo.js', '/js/revision.js'] }) %>
+<%- include('partes/abajo', { scripts: ['/js/dialogo.js', '/js/revision.js'].concat(r.hayCensos ? ['/js/fecha-escrita.js'] : []) }) %>

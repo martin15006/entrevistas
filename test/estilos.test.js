@@ -92,3 +92,12 @@ test('base · la prueba de CL-12 de verdad nota una clase de otra pantalla', () 
   assert.equal(aparece('candidato__cama', texto), true);
   assert.deepEqual(clasesDe('.a > .b-c:hover, .d::before { color: red; } @media (x) { .e { margin: 0 } }').sort(), ['a', 'b-c', 'd', 'e']);
 });
+
+test('RNF-17 · el «*» rojo de lo obligatorio lo dibuja una sola regla, y no lo leen dos veces los lectores de pantalla', () => {
+  const css = fs.readFileSync(path.join(CSS, 'componentes.css'), 'utf8');
+  const regla = /\.campo--obligatorio\s*>\s*\.campo__nombre::after\s*\{([^}]*)\}/.exec(css);
+  assert.ok(regla, 'falta la regla .campo--obligatorio > .campo__nombre::after en componentes.css');
+  assert.match(regla[1], /content:\s*" \*";/, 'el «*» (para los navegadores que no entienden el texto alternativo)');
+  assert.match(regla[1], /content:\s*" \*"\s*\/\s*"";/, 'el «*» con texto alternativo vacío: el lector de pantalla ya oye «obligatorio» del required');
+  assert.match(regla[1], /color:\s*var\(--peligro\)/, 'rojo');
+});

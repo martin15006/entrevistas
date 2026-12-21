@@ -126,7 +126,7 @@ test('HU-09.1 · arriba, fijos: cama, servicio, nombre y cédula (y de qué cens
   const v = armarFormulario(pendiente());
   assert.equal(v.caso, 'formulario');
   assert.deepEqual(v.paciente, { cama: 'Cama 3', servicio: 'UCI', nombre: 'PACIENTE 3 PRUEBA', cedula: '990000003' });
-  assert.equal(v.censo, '11/11/2026');
+  assert.equal(v.censo, '2026/11/11');
   assert.equal(v.accion, '/entrevistas/1001');
   assert.equal(v.hoy, HOY, 'para que el calendario no deje elegir un día posterior');
   assert.equal(v.contador, '0/500');
@@ -185,12 +185,12 @@ test('HU-11.1 · HU-11.2 · el formulario de corregir: sus datos, "Hecha por …
   const v = armarFormulario(hecha({ corregido_por: 'ANA PRUEBA', corregido_en: '2026-11-13T01:30:00Z' }), { corregir: true });
   assert.deepEqual([v.caso, v.modo, v.titulo, v.boton], ['formulario', 'corregir', 'Corregir entrevista', 'Guardar cambios']);
   assert.equal(v.accion, '/entrevistas/1001/corregir');
-  assert.equal(v.hecha, 'Hecha por BETO PRUEBA el 12/11/2026 09:05 · Corregida por ANA PRUEBA el 12/11/2026 20:30');
+  assert.equal(v.hecha, 'Hecha por BETO PRUEBA el 2026/11/12 09:05 · Corregida por ANA PRUEBA el 2026/11/12 20:30');
   assert.equal(v.version, 4);
   assert.equal(v.valores.lugar, 'Calle 10');
   assert.equal(v.volver, '/entrevistas?pestana=entrevistados&dia=2026-11-12', 'Volver: a Entrevistados del día en que se hizo');
   assert.deepEqual([v.salio, v.pedido], [null, null], 'ni "Salió" ni pedido de rojo');
-  assert.equal(armarFormulario(hecha(), { corregir: true }).hecha, 'Hecha por BETO PRUEBA el 12/11/2026 09:05', 'sin corregir todavía');
+  assert.equal(armarFormulario(hecha(), { corregir: true }).hecha, 'Hecha por BETO PRUEBA el 2026/11/12 09:05', 'sin corregir todavía');
   assert.equal(armarFormulario(hecha(), { corregir: true, version: 2 }).version, 2, 'si vuelve con errores, la versión con la que se abrió');
 });
 

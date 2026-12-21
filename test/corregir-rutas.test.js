@@ -70,7 +70,7 @@ test('HU-11.1 · en Entrevistados, "Corregir" abre el formulario con sus datos, 
     const t = pagina.texto;
     assert.ok(t.includes('<title>Corregir entrevista · Entrevistas</title>'));
     assert.ok(t.includes('<h1 id="titulo-entrevista">Corregir entrevista</h1>'));
-    assert.ok(t.includes('<p class="entrevista__hecha">Hecha por BETO PRUEBA el 07/11/2026 09:00</p>'));
+    assert.ok(t.includes('<p class="entrevista__hecha">Hecha por BETO PRUEBA el 2026/11/07 09:00</p>'));
     assert.ok(t.includes(`<form id="entrevista" class="formulario entrevista__formulario" method="post" action="/entrevistas/${hecha.id}/corregir" novalidate`));
     assert.ok(t.includes('data-modo="corregir"'));
     assert.ok(t.includes('<input type="hidden" name="version" value="2">'), 'CB-17');
@@ -104,7 +104,7 @@ test('HU-11.1 · al guardar: "Cambios guardados." en Entrevistados de ese día, 
       assert.ok(!(await nav.get(`/entrevistas?pestana=entrevistados&corregida=${otro}`)).texto.includes('Cambios guardados.'), otro);
     }
     const otraVez = (await nav.get(`/entrevistas/${hecha.id}/corregir`)).texto;
-    assert.ok(otraVez.includes('<p class="entrevista__hecha">Hecha por BETO PRUEBA el 07/11/2026 09:00 · Corregida por ANA PRUEBA el 07/11/2026 11:00</p>'));
+    assert.ok(otraVez.includes('<p class="entrevista__hecha">Hecha por BETO PRUEBA el 2026/11/07 09:00 · Corregida por ANA PRUEBA el 2026/11/07 11:00</p>'));
     assert.ok(otraVez.includes('<input type="hidden" name="version" value="3">'));
 
     const sinJs = await corregir(nav, hecha, { telefono: '3200000000' }, '3', {});

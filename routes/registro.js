@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { requiereRol } = require('../middleware/sesion');
-const { hoyBogota } = require('../lib/fechas');
+const { hoyBogota, esFechaIso, esMesIso, leerDia } = require('../lib/fechas');
 const { armarRegistro, periodoDe, ultimos, ULTIMOS } = require('../lib/vista-registro');
 const { armarExcelDelRegistro, nombreDelArchivo } = require('../lib/excel-registro');
 
@@ -13,15 +13,26 @@ function crearRutasDeRegistro({ reloj = Date.now } = {}) {
 
   rutas.use('/registro', requiereRol('desarrollador'));
 
-  // Un día (?dia=AAAA-MM-DD, del calendario) o un mes (?mes=AAAA-MM). Se actualiza a mano (HU-17.5).
+  // Un día (?dia=AAAA-MM-DD) o un mes (?mes=AAAA-MM). Se actualiza a mano (HU-17.5).
+  // El día se escribe a mano («2026/12/18») y en la dirección queda «2026-12-18». Con el campo vacío, hoy.
+  // Lo que está mal lo frena el script, antes de mandar; si llega igual (sin JavaScript), no se avisa:
+  // se vuelve a lo que se veía ("actual", un día o un mes).
   rutas.get('/registro', async (req, res) => {
-    const periodo = periodoDe(req.query, hoy());
+    let entrada = req.query;
+    if (!esMesIso(req.query.mes) && typeof req.query.dia === 'string') {
+      const escrito = req.query.dia.trim();
+      const dia = escrito === '' ? null : leerDia(escrito);
+      if (dia !== null && dia !== req.query.dia) return res.redirect(303, `/registro?dia=${dia}`);
+      if (escrito === '') entrada = {};
+      else if (dia === null) entrada = esMesIso(req.query.actual) ? { mes: req.query.actual } : { dia: req.query.actual };
+    }
+    const periodo = periodoDe(entrada, hoy());
     const resultado = await req.datos.registroEntre(periodo.desde, periodo.hasta);
     return res.render('registro', {
       titulo: 'Registro',
       pagina: 'registro',
       cuenta: req.cuenta,
-      vista: armarRegistro(resultado, periodo),
+      vista: armarRegistro(resultado, periodo, { elegido: esFechaIso(entrada.dia) }),
     });
   });
 

@@ -6,6 +6,7 @@ const { crearApp } = require('../app');
 const { CONFIG, conServidor } = require('./ayudantes/servidor');
 const { crearSupabaseFalso, crearNavegador } = require('./ayudantes/supabase-falso');
 const { crearBaseFalsa } = require('./ayudantes/datos-falsos');
+const { camposObligatorios, nombresObligatorios, nombresDeCampos } = require('./ayudantes/obligatorios');
 
 // 7 de noviembre de 2026 a las 10:00 en Colombia: "hoy" es 2026-11-07.
 const AHORA = Date.parse('2026-11-07T15:00:00Z');
@@ -215,7 +216,7 @@ test('HU-09.4 · HU-09.7 · con lo obligatorio, se guarda, pasa a Entrevistado y
     const pendientes = (await nav.get('/entrevistas?guardada=1')).texto;
     assert.ok(pendientes.includes('<p class="aviso aviso--exito" role="status" data-flotante>Entrevista guardada.</p>'));
     assert.ok(pendientes.includes('Pendientes (0)'));
-    assert.ok((await nav.get('/entrevistas?pestana=entrevistados')).texto.includes('Censo del 06/11/2026 · ANA PRUEBA · 10:00'), 'enmienda 5: hecha hoy');
+    assert.ok((await nav.get('/entrevistas?pestana=entrevistados')).texto.includes('Censo del 2026/11/06 · ANA PRUEBA · 10:00'), 'enmienda 5: hecha hoy');
   });
 });
 
@@ -255,7 +256,7 @@ test('HU-09.5 · HU-09.6 · lo que falta o está fuera de las reglas no se guard
     assert.ok(sinJs.texto.includes('<p id="error-edad" class="campo__error">Falta este dato.</p>'));
     assert.ok(sinJs.texto.includes('value="Calle 10 con carrera 5"'), 'todo lo escrito sigue ahí');
     assert.ok(sinJs.texto.includes('>Lo que pasó</textarea>'));
-    assert.match(sinJs.texto, /id="tipo-cm" name="tipo_declaracion" value="C\/M" checked/);
+    assert.match(sinJs.texto, /id="tipo-cm" name="tipo_declaracion" value="C\/M" required checked/);
   });
 });
 
@@ -421,5 +422,26 @@ test('CL-05 · el nombre de quien la está haciendo y el del paciente salen esca
     const { texto } = await nav.get(`/entrevistas/${e.id}`);
     assert.ok(texto.includes('&lt;img src=x onerror=alert(1)&gt; está haciendo esta entrevista.'));
     assert.ok(!texto.includes('<img src=x'));
+  });
+});
+
+test('RNF-17 · RN-10 · Entrevista: Edad, Fecha, Lugar, Declaración, Relato y Placa llevan «*»; Hora, Dirección y Teléfono, no', async () => {
+  const { app, verde } = await preparar();
+  const e = verde('993003');
+  await conServidor(app, async (servidor) => {
+    const nav = await entrar(servidor);
+    const { texto } = await nav.get(`/entrevistas/${e.id}`);
+    assert.deepEqual(camposObligatorios(texto), [
+      { nombre: 'Edad', requerido: true },
+      { nombre: 'Fecha del accidente', requerido: true },
+      { nombre: 'Lugar del accidente', requerido: true },
+      { nombre: 'Declaración', requerido: true },
+      { nombre: 'Relato', requerido: true },
+      { nombre: 'Placa', requerido: true },
+    ]);
+    for (const opcional of ['Hora del accidente', 'Dirección de residencia', 'Teléfono']) {
+      assert.ok(nombresDeCampos(texto).includes(opcional), `${opcional} es un campo del formulario`);
+      assert.ok(!nombresObligatorios(texto).includes(opcional), `${opcional} es opcional: sin «*»`);
+    }
   });
 });

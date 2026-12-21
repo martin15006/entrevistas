@@ -70,11 +70,11 @@ test('HU-14.1-5 · la pantalla: cada campo con "Copiar", "—" sin botón, la de
     const pagina = await nav.get(`/entrevistas/${hecha.id}/ver`);
     assert.equal(pagina.estado, 200);
     const t = pagina.texto;
-    assert.ok(t.includes('<p class="ver__estado">Entrevistado · Hecha por BETO PRUEBA el 07/11/2026 09:00</p>'), 'HU-14.5');
+    assert.ok(t.includes('<p class="ver__estado">Entrevistado · Hecha por BETO PRUEBA el 2026/11/07 09:00</p>'), 'HU-14.5');
     assert.ok(t.includes('<span class="ver__valor" id="valor-cedula">996003</span>'));
     assert.ok(t.includes('data-copiar="996003" data-valor="valor-cedula" data-nombre="Cédula" aria-label="Copiar Cédula" hidden>Copiar</button>'), 'nace escondido: lo muestra el JavaScript');
     assert.ok(t.includes('<p id="anuncio-copiar" class="ver__anuncio" role="status" aria-live="polite"></p>'), 'HU-14.2: "Copiado" también para el lector de pantalla');
-    assert.ok(t.includes('data-copiar="06/11/2026"'), 'HU-14.4: la fecha DD/MM/AAAA');
+    assert.ok(t.includes('data-copiar="2026/11/06"'), 'HU-14.4: la fecha AAAA/MM/DD');
     assert.ok(t.includes('data-copiar="P/M - Iba de pasajero.\nLo cerró un carro."'), 'HU-14.4: la declaración, con su salto de línea');
     assert.ok(t.includes('<span class="ver__valor" id="valor-hora_accidente">—</span>'));
     assert.ok(!t.includes('data-valor="valor-hora_accidente"'));
@@ -95,7 +95,7 @@ test('HU-14.5 · una que salió dice quién la marcó y cuándo; una pendiente, 
   await conServidor(app, async (servidor) => {
     const nav = await entrar(servidor);
     const deSalio = (await nav.get(`/entrevistas/${salio.id}/ver`)).texto;
-    assert.ok(deSalio.includes('<p class="ver__estado">Salió · Lo marcó ANA PRUEBA el 07/11/2026 09:30</p>'));
+    assert.ok(deSalio.includes('<p class="ver__estado">Salió · Lo marcó ANA PRUEBA el 2026/11/07 09:30</p>'));
     assert.ok(!deSalio.includes('/corregir">Corregir</a>'), 'una que salió no se corrige');
     assert.ok(deSalio.includes('href="/entrevistas?pestana=salieron&amp;dia=2026-11-07">Volver</a>'));
     assert.ok((await nav.get(`/entrevistas/${pendiente.id}/ver`)).texto.includes('<p class="ver__estado">Pendiente</p>'));

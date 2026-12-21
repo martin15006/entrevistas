@@ -42,7 +42,7 @@ test('HU-08.2 · RN-09 · las pendientes van por servicio, con cama, nombre y c�
 test('HU-08.2 · las que vienen de un censo anterior al ÚLTIMO CENSO dicen "Desde el [fecha]"', () => {
   const v = armar(resultado({ pendientes: [pendiente(1, 'UCI', { censo_fecha: '2026-11-10' }), pendiente(2, 'UCI')] }));
   const [vieja, deHoy] = v.grupos[0].candidatos;
-  assert.equal(vieja.desde, 'Desde el 10/11/2026');
+  assert.equal(vieja.desde, 'Desde el 2026/11/10');
   assert.equal(deHoy.desde, null);
   // Se compara con el censo más reciente, no con "hoy": si hoy no hay censo, la del último censo no dice nada.
   const sinCensoDeHoy = armar(resultado({ dias_censo: ['2026-11-11'], pendientes: [pendiente(1, 'UCI', { censo_fecha: '2026-11-11' })] }));
@@ -56,24 +56,49 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron: las hechas ese día, ca
     salieron: [hecha(8, 'UCI', { por: 'BETO PRUEBA', en: '2026-11-12T16:00:00Z' })],
   });
   const entrevistados = armar(r, { pestana: 'entrevistados' });
-  assert.deepEqual(entrevistados.dia, { fecha: HOY, fechaTexto: '12/11/2026' });
-  assert.deepEqual(entrevistados.dias, [
-    { valor: HOY, texto: '12/11/2026', elegido: true },
-    { valor: '2026-11-11', texto: '11/11/2026', elegido: false },
-  ]);
+  // Enmiendas 26 y 27: el día se escribe a mano, el campo abre vacío y la lista de días salió.
+  assert.deepEqual(entrevistados.dia, { fecha: HOY, fechaTexto: '2026/11/12' });
+  assert.equal(entrevistados.diaElegido, null, 'al abrir sin elegir un día, no se dice ninguno junto a «Día»');
+  assert.equal('dias' in entrevistados, false, 'ya no hay lista de días');
   assert.deepEqual(entrevistados.grupos[0].candidatos.map((c) => c.quien), [
-    'Censo del 12/11/2026 · ANA PRUEBA · 09:30',
-    'Censo del 11/11/2026 · ANA PRUEBA · 08:05',
+    'Censo del 2026/11/12 · ANA PRUEBA · 09:30',
+    'Censo del 2026/11/11 · ANA PRUEBA · 08:05',
   ]);
   const salieron = armar(r, { pestana: 'salieron' });
-  assert.equal(salieron.grupos[0].candidatos[0].quien, 'Censo del 12/11/2026 · BETO PRUEBA · 11:00');
+  assert.equal(salieron.grupos[0].candidatos[0].quien, 'Censo del 2026/11/12 · BETO PRUEBA · 11:00');
   assert.equal(armar(r, { pestana: 'salieron', diaPedido: '2026-11-11' }).pestanas[1].href, '/entrevistas?pestana=entrevistados&dia=2026-11-11');
 });
 
-test('HU-08.3 · enmienda 5 · el día elegido sale en el selector aunque ese día no se haya hecho nada', () => {
+test('HU-08.3 · enmienda 27 · el día elegido sale junto a «Día» aunque ese día no se haya hecho nada', () => {
   const v = armar(resultado({ dia: '2026-11-01', dias: [HOY] }), { pestana: 'entrevistados', diaPedido: '2026-11-01' });
-  assert.deepEqual(v.dias.map((d) => [d.valor, d.elegido]), [[HOY, false], ['2026-11-01', true]]);
+  assert.deepEqual(v.dia, { fecha: '2026-11-01', fechaTexto: '2026/11/01' });
+  assert.equal(v.diaElegido, '2026/11/01');
   assert.equal(v.mensaje, 'Todavía no hay entrevistas hechas este día.');
+  // Sin elegir ninguno (o con algo que no es un día), no sale ninguno.
+  for (const sinElegir of [null, undefined, '', 'no-es-fecha']) {
+    assert.equal(armar(resultado(), { pestana: 'salieron', diaPedido: sinElegir }).diaElegido, null, String(sinElegir));
+  }
+  assert.equal(armar(resultado(), { pestana: 'pendientes', diaPedido: '2026-11-01' }).diaElegido, null, 'Pendientes no tiene día');
+});
+
+test('HU-08.3 · enmienda 27 · el ejemplo del campo es la fecha de hoy, y los 7 textos del aviso llevan ese ejemplo', () => {
+  const v = armar(resultado(), { pestana: 'entrevistados' });
+  assert.equal(v.ejemplo, '2026/11/12', 'hoy, escrito AAAA/MM/DD');
+  assert.deepEqual(v.avisos, {
+    separador: 'La fecha debe tener «/» o «-» después del año y del mes: 2026/11/12.',
+    soloNumeros: 'Escribe solo números y «/»: 2026/11/12.',
+    anio: 'El año va primero y tiene 4 números: 2026/11/12.',
+    mes: 'El mes va de 1 a 12.',
+    dia: 'Ese día no existe en ese mes.',
+    demasiadas: 'La fecha lleva solo dos «/»: 2026/11/12.',
+    incompleta: 'Falta completar la fecha: 2026/11/12.',
+  });
+  // Otro día, otro ejemplo: el de hoy según la base, no uno fijo.
+  const manana = armarEntrevistas(resultado({ hoy: '2027-01-03', dia: '2027-01-03' }), { pestana: 'salieron', hoy: HOY });
+  assert.equal(manana.ejemplo, '2027/01/03');
+  assert.equal(manana.avisos.separador, 'La fecha debe tener «/» o «-» después del año y del mes: 2027/01/03.');
+  // Ya no hay aviso del servidor (enmienda 26): lo dice el script mientras se escribe.
+  assert.equal('avisoFecha' in v, false);
 });
 
 test('HU-08.4 · si falta el censo de hoy (en Colombia) se avisa con el texto exacto; si está, no', () => {

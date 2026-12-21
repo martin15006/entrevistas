@@ -144,8 +144,8 @@ test('RN-16 · cada descarga queda en el registro con quién, la pestaña y el d
     assert.match(primera.p_ip, /127\.0\.0\.1/);
   });
   assert.equal(QUE.registro.descargar_excel, 'Descargó el Excel del día');
-  assert.equal(detalleDe({ accion: 'descargar_excel', detalle: { pestana: 'entrevistados', dia: '2026-11-06' } }), 'Entrevistados del 06/11/2026');
-  assert.equal(detalleDe({ accion: 'descargar_excel', detalle: { pestana: 'salieron', dia: '2026-11-05' } }), 'Salieron del 05/11/2026');
+  assert.equal(detalleDe({ accion: 'descargar_excel', detalle: { pestana: 'entrevistados', dia: '2026-11-06' } }), 'Entrevistados del 2026/11/06');
+  assert.equal(detalleDe({ accion: 'descargar_excel', detalle: { pestana: 'salieron', dia: '2026-11-05' } }), 'Salieron del 2026/11/05');
 });
 
 test('HU-15.1 · un pedido raro no baja nada ni se anota: «pendientes», otra pestaña, sin día o un día mal escrito', async () => {

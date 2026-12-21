@@ -60,11 +60,11 @@ test('HU-15.2 · una fila por entrevista, desde la fila 4 y en el orden que mand
   assert.deepEqual([4, 5, 6].map((n) => hoja.getCell(`A${n}`).text), ['101', '305', '2']);
 });
 
-test('HU-15.3 · Fecha-Accidente "DD/MM/AAAA" y Hora "HH:MM" aparte; Residencia y Teléfono aparte; Declaración "C/M - [relato]" y la placa', async () => {
+test('HU-15.3 · Fecha-Accidente "AAAA/MM/DD" y Hora "HH:MM" aparte; Residencia y Teléfono aparte; Declaración "C/M - [relato]" y la placa', async () => {
   const peaton = { ...completa, cama: '102', tipo_declaracion: 'PEATON', relato: 'Lo atropelló un carro', placa: null, placa_no_sabe: true };
   const hoja = await hojaDe('entrevistados', '2026-12-14', [completa, peaton]);
   assert.deepEqual(textosDeLaFila(hoja, 4, 11), [
-    '101', '1000000001', 'PACIENTE INVENTADO UNO', '34', '14/12/2026', '22:15', 'CALLE FALSA CON CARRERA 1',
+    '101', '1000000001', 'PACIENTE INVENTADO UNO', '34', '2026/12/14', '22:15', 'CALLE FALSA CON CARRERA 1',
     'CARRERA 2 # 3-4', '3000000001', 'C/M - Iba en la moto y se cayó', 'ABC12D',
   ]);
   assert.equal(hoja.getCell('J5').text, 'Peatón - Lo atropelló un carro', 'el tipo se escribe como en la pantalla');
@@ -79,7 +79,7 @@ test('HU-15.3 · un dato que no se llenó queda vacío', async () => {
   const sinFecha = { ...completa, cama: '103', fecha_accidente: null, hora_accidente: null, direccion: 'CARRERA 5', telefono: null, relato: null };
   const hoja = await hojaDe('entrevistados', '2026-12-14', [incompleta, sinFecha]);
   assert.deepEqual(textosDeLaFila(hoja, 4, 11), [
-    '101', '1000000001', 'PACIENTE INVENTADO UNO', '', '14/12/2026', '', '', '', '3000000002', '', '',
+    '101', '1000000001', 'PACIENTE INVENTADO UNO', '', '2026/12/14', '', '', '', '3000000002', '', '',
   ]);
   assert.deepEqual(textosDeLaFila(hoja, 5, 11).slice(4, 10), ['', '', 'CALLE FALSA CON CARRERA 1', 'CARRERA 5', '', 'C/M']);
 });
@@ -121,7 +121,8 @@ test('HU-15.6 · listo para imprimir: horizontal, carta, ajustado al ancho; tít
     assert.equal(hoja.getCell('B4').alignment?.wrapText, true, `${nombre}: un texto largo baja de renglón en vez de cortarse`);
   }
   const hoja = await hojaDe('entrevistados', '2026-12-14', []);
-  assert.deepEqual(Array.from({ length: 11 }, (_, i) => hoja.getColumn(i + 1).width), [6.3, 13, 33.3, 6.1, 11, 7, 34.3, 22, 12, 37.1, 11.1]);
+  // «Num. Cama» va en 14,44 (Martín, 2026-12-18): así su título cabe en un solo renglón.
+  assert.deepEqual(Array.from({ length: 11 }, (_, i) => hoja.getColumn(i + 1).width), [14.44, 13, 33.3, 6.1, 11, 7, 34.3, 22, 12, 37.1, 11.1]);
 });
 
 test('HU-15.6 · enmienda 24 · el diseño: líneas finas en todas las celdas, también las vacías; título amarillo, día azul y encabezados grises', async () => {

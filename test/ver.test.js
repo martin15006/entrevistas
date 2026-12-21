@@ -17,11 +17,11 @@ test('HU-14.1 · HU-14.4 · cada campo con su nombre, su valor tal como se copia
   const v = armarVista(hecha());
   assert.deepEqual(valores(v.paciente), {
     cama: ['Cama', 'Cama 3', true], servicio: ['Servicio', 'UCI', true], nombre: ['Nombre', 'PACIENTE 3 PRUEBA', true],
-    cedula: ['Cédula', '990000003', true], censo: ['Censo', '11/11/2026', true],
+    cedula: ['Cédula', '990000003', true], censo: ['Censo', '2026/11/11', true],
   });
   assert.deepEqual(valores(v.campos), {
     edad: ['Edad', '34', true],
-    fecha_accidente: ['Fecha del accidente', '10/11/2026', true],
+    fecha_accidente: ['Fecha del accidente', '2026/11/10', true],
     hora_accidente: ['Hora del accidente', '18:40', true],
     lugar: ['Lugar del accidente', 'Calle 10 con carrera 5', true],
     direccion: ['Dirección de residencia', 'Barrio Prueba', true],
@@ -48,11 +48,11 @@ test('HU-14.3 · un campo vacío muestra "—" y no tiene "Copiar"; la placa con
 });
 
 test('HU-14.5 · el estado y quién y cuándo, para cada estado (aclaración de Martín, 2026-11-19)', () => {
-  assert.equal(armarVista(hecha()).estado, 'Entrevistado · Hecha por BETO PRUEBA el 12/11/2026 09:05');
+  assert.equal(armarVista(hecha()).estado, 'Entrevistado · Hecha por BETO PRUEBA el 2026/11/12 09:05');
   assert.equal(armarVista(hecha({ corregido_por: 'ANA PRUEBA', corregido_en: '2026-11-13T01:30:00Z' })).estado,
-    'Entrevistado · Hecha por BETO PRUEBA el 12/11/2026 09:05 · Corregida por ANA PRUEBA el 12/11/2026 20:30');
+    'Entrevistado · Hecha por BETO PRUEBA el 2026/11/12 09:05 · Corregida por ANA PRUEBA el 2026/11/12 20:30');
   assert.equal(armarVista(hecha({ estado: 'salio', salio_por: 'ANA PRUEBA', salio_en: '2026-11-12T15:00:00Z' })).estado,
-    'Salió · Lo marcó ANA PRUEBA el 12/11/2026 10:00');
+    'Salió · Lo marcó ANA PRUEBA el 2026/11/12 10:00');
   assert.equal(armarVista(hecha({ estado: 'pendiente' })).estado, 'Pendiente');
 });
 

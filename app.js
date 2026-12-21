@@ -62,7 +62,7 @@ function crearApp(config, {
   app.use(crearRutasDeVer());
   app.use(crearRutasDeBuscar({ claveFirma, reloj }));
   app.use(crearRutasDeCenso({ reloj }));
-  app.use(crearRutasDeRevision());
+  app.use(crearRutasDeRevision({ reloj }));
   app.use(crearRutasDePedidos());
   // Un solo contador: los intentos con la contraseña en Usuarios y en Mi cuenta se suman.
   const fallos = crearContadorDeFallos({ reloj });

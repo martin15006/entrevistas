@@ -122,7 +122,7 @@ test('HU-17.1 · el Desarrollador ve «Registro» en el menú y, al abrirlo, los
     assert.ok(pagina.texto.includes('<a href="/registro" aria-current="page">Registro</a>'), 'el menú tiene «Registro»');
     assert.ok(pagina.texto.includes('<a href="/usuarios">Usuarios</a>'), 'y también «Usuarios»: hace todo lo del administrador');
     assert.deepEqual(pedidos.vistas, [['2026-12-03', '2026-12-03']], 'al abrir, hoy (hora de Colombia)');
-    assert.ok(pagina.texto.includes('<h2 class="registro__periodo">Día 03/12/2026</h2>'), 'arriba dice qué estoy viendo');
+    assert.ok(pagina.texto.includes('<h2 class="registro__periodo">Día 2026/12/03</h2>'), 'arriba dice qué estoy viendo');
     assert.ok(pagina.texto.includes('<th scope="col">Hora</th>'));
 
     // Hora de Colombia, quién (con su rol), qué hizo y sobre qué cuenta o paciente.
@@ -143,18 +143,90 @@ test('HU-17.1 · el Desarrollador ve «Registro» en el menú y, al abrirlo, los
   });
 });
 
-test('HU-17.1 · el día se elige en un calendario (o se escribe); una fecha mal escrita es hoy', async () => {
+const CAMPO_VACIO = '<input type="text" id="dia" name="dia" placeholder="2026/12/03" inputmode="numeric" autocomplete="off" maxlength="12" aria-describedby="error-dia">';
+const ERROR_ESCONDIDO = '<p class="fecha-escrita__error" id="error-dia" data-fecha-error role="alert" hidden></p>';
+const VIENDO = (dia) => `<span class="selector-dia__viendo">${dia}</span>`;
+const avisosDe = (html) => JSON.parse(
+  /data-fecha-avisos="([^"]*)"/.exec(html)[1].replaceAll('&#34;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&'),
+);
+
+test('HU-17.1 · enmiendas 26 y 27 · el día abre vacío, con la fecha de hoy de ejemplo; se escribe como 2026/12/03 o se elige con el ícono de calendario (sin pasar de hoy)', async () => {
   const { app, pedidos } = preparar();
   await conServidor(app, async (base) => {
     const nav = await comoDani(base);
     const hoy = await nav.get('/registro');
-    assert.ok(hoy.texto.includes('<input type="date" id="dia" name="dia" value="2026-12-03" max="2026-12-03" required>'));
+    assert.ok(hoy.texto.includes(CAMPO_VACIO), 'el campo vacío, con hoy de ejemplo');
+    assert.ok(!hoy.texto.includes('id="dia" name="dia" value='), 'no se autocompleta');
+    assert.ok(hoy.texto.includes(ERROR_ESCONDIDO), 'con su texto rojo escondido');
+    assert.ok(hoy.texto.includes('<input type="hidden" name="actual" value="2026-12-03">'));
+    assert.ok(hoy.texto.includes('<button type="button" class="fecha-escrita__calendario" data-fecha-boton hidden aria-label="Elegir el día en el calendario">'));
+    assert.ok(hoy.texto.includes('<input type="date" class="fecha-escrita__nativo" data-fecha-nativo tabindex="-1" aria-hidden="true" hidden max="2026-12-03">'), 'el calendario no deja pasar de hoy');
+    assert.ok(hoy.texto.includes('<script src="/js/fecha-escrita.js" defer></script>'));
+    assert.ok(!hoy.texto.includes('type="date" id="dia"'), 'el campo de antes (type="date") ya no está');
+    assert.ok(!hoy.texto.includes('selector-dia__viendo'), 'al abrir sin elegir un día, no se dice ninguno junto a «Día»');
+    assert.equal(avisosDe(hoy.texto).separador, 'La fecha debe tener «/» o «-» después del año y del mes: 2026/12/03.', 'los textos, con el ejemplo de hoy');
+    assert.equal(Object.keys(avisosDe(hoy.texto)).length, 7);
+
     const otro = await nav.get('/registro?dia=2026-11-20');
-    assert.ok(otro.texto.includes('<h2 class="registro__periodo">Día 20/11/2026</h2>'));
-    assert.ok(otro.texto.includes('value="2026-11-20"'));
-    await nav.get('/registro?dia=2026-13-45');
-    await nav.get('/registro?dia=<b>');
-    assert.deepEqual(pedidos.vistas.slice(1), [['2026-11-20', '2026-11-20'], ['2026-12-03', '2026-12-03'], ['2026-12-03', '2026-12-03']]);
+    assert.ok(otro.texto.includes('<h2 class="registro__periodo">Día 2026/11/20</h2>'));
+    assert.ok(otro.texto.includes(VIENDO('2026/11/20')), 'el día elegido, junto a «Día»');
+    assert.ok(otro.texto.includes(CAMPO_VACIO), 'y el campo sigue vacío');
+    assert.ok(otro.texto.includes('<input type="hidden" name="actual" value="2026-11-20">'));
+    assert.deepEqual(pedidos.vistas.slice(1), [['2026-11-20', '2026-11-20']]);
+
+    // «Ver» con el campo vacío: lo de hoy, sin decir ningún día.
+    for (const vacio of ['', '%20%20']) {
+      const pagina = await nav.get(`/registro?dia=${vacio}&actual=2026-11-20`);
+      assert.equal(pagina.estado, 200, JSON.stringify(vacio));
+      assert.deepEqual(pedidos.vistas.at(-1), ['2026-12-03', '2026-12-03'], `${JSON.stringify(vacio)}: hoy`);
+      assert.ok(!pagina.texto.includes('selector-dia__viendo'), `${JSON.stringify(vacio)}: ningún día junto a «Día»`);
+    }
+  });
+});
+
+test('HU-17.1 · enmienda 26 · escribir el día lo filtra: «2026/11/20» (también sin ceros) lleva a ?dia=2026-11-20', async () => {
+  const { app, pedidos } = preparar();
+  await conServidor(app, async (base) => {
+    const nav = await comoDani(base);
+    for (const [escrito, esperado] of [['2026/11/20', '2026-11-20'], ['2026/2/5', '2026-02-05'], [' 2026/11/20 ', '2026-11-20']]) {
+      const respuesta = await nav.get(`/registro?dia=${encodeURIComponent(escrito)}&actual=2026-12-03`);
+      assert.equal(respuesta.estado, 303, JSON.stringify(escrito));
+      assert.equal(respuesta.ubicacion, `/registro?dia=${esperado}`, JSON.stringify(escrito));
+    }
+    assert.deepEqual(pedidos.vistas, [], 'un día escrito a mano solo se endereza; la lista se pide con la dirección ya limpia');
+    const limpio = await nav.get('/registro?dia=2026-11-20');
+    assert.equal(limpio.estado, 200);
+    assert.deepEqual(pedidos.vistas, [['2026-11-20', '2026-11-20']]);
+  });
+});
+
+test('HU-17.1 · enmienda 27 · si algo mal llega al servidor (sin JavaScript), no hay aviso pegado: se queda en el día (o el mes) que estaba, o hoy', async () => {
+  const { app, pedidos } = preparar();
+  await conServidor(app, async (base) => {
+    const nav = await comoDani(base);
+    for (const malo of ['20/11/2026', '2026/13/45', '2026/02/30', 'ayer', '<b>']) {
+      const pagina = await nav.get(`/registro?dia=${encodeURIComponent(malo)}&actual=2026-11-20`);
+      assert.equal(pagina.estado, 200, JSON.stringify(malo));
+      assert.ok(pagina.texto.includes('<h2 class="registro__periodo">Día 2026/11/20</h2>'), `${JSON.stringify(malo)}: sigue en ese día`);
+      assert.ok(pagina.texto.includes(ERROR_ESCONDIDO), `${JSON.stringify(malo)}: ningún aviso del servidor`);
+      assert.ok(!pagina.texto.includes('Escribe la fecha así'), 'el aviso de la enmienda 26 ya no existe');
+      assert.ok(!pagina.texto.includes('<b>'), 'CL-05');
+    }
+    assert.deepEqual(pedidos.vistas, Array(5).fill(['2026-11-20', '2026-11-20']));
+
+    // Estaba viendo un mes: se queda en ese mes.
+    const mes = await nav.get('/registro?dia=nada&actual=2026-02');
+    assert.ok(mes.texto.includes('<h2 class="registro__periodo">Febrero de 2026</h2>'));
+    assert.deepEqual(pedidos.vistas.at(-1), ['2026-02-01', '2026-02-28']);
+
+    // Sin saber qué estaba viendo: hoy.
+    for (const ruta of ['/registro?dia=2026-13-45', '/registro?dia=<b>', '/registro?dia=nada&actual=raro', '/registro?dia=nada&actual=2026-02-30']) {
+      await nav.get(ruta);
+      assert.deepEqual(pedidos.vistas.at(-1), ['2026-12-03', '2026-12-03'], ruta);
+    }
+    // Pedir un mes manda sobre el día.
+    await nav.get('/registro?mes=2026-10&dia=nada');
+    assert.deepEqual(pedidos.vistas.at(-1), ['2026-10-01', '2026-10-31']);
   });
 });
 
@@ -171,9 +243,11 @@ test('HU-17.1 · el mes se elige de la lista de meses con movimientos; en un mes
     assert.deepEqual(pedidos.vistas.at(-1), ['2026-02-01', '2026-02-28'], 'del primero al último día del mes');
     assert.ok(mes.texto.includes('<h2 class="registro__periodo">Febrero de 2026</h2>'));
     assert.ok(mes.texto.includes('<option value="2026-02" selected>Febrero de 2026</option>'), 'el mes elegido queda en la lista');
-    assert.ok(mes.texto.includes('<input type="date" id="dia" name="dia" value=""'), 'el calendario queda vacío');
+    assert.ok(mes.texto.includes('<input type="text" id="dia" name="dia" placeholder="2026/12/03"'), 'el campo del día queda vacío');
+    assert.ok(!mes.texto.includes('selector-dia__viendo'), 'en un mes no se dice ningún día junto a «Día»');
+    assert.ok(mes.texto.includes('<input type="hidden" name="actual" value="2026-02">'), 'por si lo escrito está mal, vuelve a este mes');
     assert.ok(mes.texto.includes('<th scope="col">Fecha y hora</th>'));
-    assert.match(mes.texto, /<td class="registro__hora">03\/12\/2026 09:05<\/td>/);
+    assert.match(mes.texto, /<td class="registro__hora">2026\/12\/03 09:05<\/td>/);
 
     await nav.get('/registro?mes=2026-13');
     assert.deepEqual(pedidos.vistas.at(-1), ['2026-12-03', '2026-12-03'], 'un mes que no existe es hoy');
@@ -212,7 +286,7 @@ test('HU-17.2 · «Descargar» abre un modal (sin JavaScript) con «Lo que estoy
     assert.ok(dia.texto.includes('<button type="button" class="boton" popovertarget="modal-descargar">Descargar</button>'));
     assert.ok(dia.texto.includes('<div id="modal-descargar" class="dialogo registro__modal" popover'));
     assert.ok(dia.texto.includes('<input type="hidden" name="dia" value="2026-11-20">'));
-    assert.ok(dia.texto.includes('<input type="radio" name="periodo" value="viendo" checked> Lo que estoy viendo (Día 20/11/2026)'));
+    assert.ok(dia.texto.includes('<input type="radio" name="periodo" value="viendo" checked> Lo que estoy viendo (Día 2026/11/20)'));
     assert.ok(dia.texto.includes('<input type="radio" name="periodo" value="mes"> Último mes (30 días hasta hoy)'));
     assert.ok(dia.texto.includes('<input type="radio" name="periodo" value="anio"> Último año (365 días)'));
     const mes = await nav.get('/registro?mes=2026-10');
@@ -236,8 +310,8 @@ test('HU-17.2 · HU-17.4 · cada opción baja su periodo en Excel, con su nombre
     const hoja = libro.getWorksheet('Registro');
     assert.deepEqual(hoja.getRow(1).values.slice(1), ['Fecha y hora', 'Quién', 'Rol', 'Qué', 'Paciente o cuenta', 'Detalle', 'IP']);
     assert.equal(hoja.rowCount, 5, 'los encabezados y una fila por movimiento');
-    assert.deepEqual(hoja.getRow(2).values.slice(1), ['03/12/2026 09:05', 'LUIS PRUEBA', 'Administrador', 'Restableció una contraseña', 'ANA PRUEBA', '', '10.0.0.7']);
-    assert.deepEqual(hoja.getRow(3).values.slice(1, 6), ['03/12/2026 08:30', 'ANA PRUEBA', 'Usuario', 'Guardó una entrevista', '99123456 · PEÑA PRUEBA']);
+    assert.deepEqual(hoja.getRow(2).values.slice(1), ['2026/12/03 09:05', 'LUIS PRUEBA', 'Administrador', 'Restableció una contraseña', 'ANA PRUEBA', '', '10.0.0.7']);
+    assert.deepEqual(hoja.getRow(3).values.slice(1, 6), ['2026/12/03 08:30', 'ANA PRUEBA', 'Usuario', 'Guardó una entrevista', '99123456 · PEÑA PRUEBA']);
 
     const mes = await leerExcel(nav, { periodo: 'viendo', mes: '2026-02' });
     assert.equal(mes.headers.get('content-disposition'), 'attachment; filename="registro-2026-02.xlsx"');

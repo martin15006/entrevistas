@@ -6,6 +6,7 @@ const { crearApp } = require('../app');
 const { CONFIG, conServidor } = require('./ayudantes/servidor');
 const { crearSupabaseFalso, crearNavegador } = require('./ayudantes/supabase-falso');
 const { crearBaseFalsa } = require('./ayudantes/datos-falsos');
+const { camposObligatorios } = require('./ayudantes/obligatorios');
 
 // 7 de noviembre de 2026 a las 10:00 en Colombia: "hoy" es 2026-11-07.
 const AHORA = Date.parse('2026-11-07T15:00:00Z');
@@ -114,6 +115,7 @@ test('HU-16.2 · sin JavaScript: la pregunta en una página aparte; "Revisar" vu
     assert.equal(pregunta.estado, 200);
     assert.ok(pregunta.texto.includes(`<h1 id="titulo-confirmar" class="confirmar__pregunta">${PREGUNTA}</h1>`));
     assert.ok(pregunta.texto.includes('<div><dt>Cédula</dt><dd>99555001</dd></div>'), 'el resumen de lo que se va a guardar');
+    assert.ok(pregunta.texto.includes('<div><dt>Fecha del accidente</dt><dd>2026/11/07</dd></div>'), 'enmienda 32: la fecha del resumen, año primero');
     assert.ok(pregunta.texto.includes('<input type="hidden" name="cedula" value="99.555.001">'), 'lo escrito viaja escondido');
     assert.ok(pregunta.texto.includes('<textarea name="relato" hidden>Llegó después del censo.\r\nVenía en moto.</textarea>'), 'el relato con sus saltos de línea');
     assert.ok(pregunta.texto.includes('<button type="submit" class="boton" name="confirmado" value="si">Guardar</button>'));
@@ -258,5 +260,25 @@ test('HU-16.7 · el historial dice quién la creó y cuándo; la puede hacer una
     const creada = base.historial.find((h) => h.accion === 'sin_censo');
     assert.equal(creada.por, 'id-ana', 'Ana es de rol Usuario');
     assert.equal(creada.en, new Date(AHORA).toISOString());
+  });
+});
+
+test('RNF-17 · HU-16 · Nueva entrevista: el paciente a mano (Servicio, Cama, Nombre y Cédula) y los de RN-10 llevan «*»', async () => {
+  const { app } = await preparar();
+  await conServidor(app, async (servidor) => {
+    const nav = await entrar(servidor);
+    const { texto } = await nav.get(NUEVA);
+    assert.deepEqual(camposObligatorios(texto), [
+      { nombre: 'Servicio', requerido: true },
+      { nombre: 'Cama', requerido: true },
+      { nombre: 'Nombre', requerido: true },
+      { nombre: 'Cédula', requerido: true },
+      { nombre: 'Edad', requerido: true },
+      { nombre: 'Fecha del accidente', requerido: true },
+      { nombre: 'Lugar del accidente', requerido: true },
+      { nombre: 'Declaración', requerido: true },
+      { nombre: 'Relato', requerido: true },
+      { nombre: 'Placa', requerido: true },
+    ]);
   });
 });
