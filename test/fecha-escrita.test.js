@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmiendas 26 y 27: public/js/fecha-escrita.js corre en el navegador; aquí se corre con un document de mentira.
+// public/js/fecha-escrita.js corre en el navegador: aquí se corre con un document de mentira.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -150,7 +150,7 @@ test('HU-08.3 · HU-17.1 · enmienda 27 · con la fecha bien, o todavía por ter
   for (const bien of [
     '', '   ', '2', '2026', '2026/', '2026/1', '2026/0', '2026/12', '2026/12/', '2026/12/0', '2026/12/1', '2026/1/5', '2026/12/18', ' 2026/12/18 ',
     '2028/2/29', '2000/2/29', '2026/12/31', '2026/02/28',
-    // Enmienda 32: con «-» (el teclado numérico del celular no trae la «/»), igual de bien, también mezclados.
+    // Con «-» (el teclado numérico del celular no trae la «/») igual de bien, también mezclados.
     '2026-', '2026-1', '2026-0', '2026-12', '2026-12-', '2026-12-0', '2026-12-1', '2026-1-5', '2026-12-18', ' 2026-12-18 ', '2028-2-29', '2000-2-29',
     '2026-12/5', '2026/12-5', '2026-12/18', '2026/12-18',
   ]) {

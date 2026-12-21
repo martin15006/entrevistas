@@ -1,7 +1,6 @@
 'use strict';
 
-// Las acciones sobre las cuentas en un modal sobre la lista: los errores salen dentro del modal.
-// Sin JavaScript, cada botón abre la página de su acción.
+// Las acciones sobre las cuentas en un modal (errores dentro); sin JavaScript, cada botón abre su página.
 
 (() => {
   const modal = document.getElementById('modal-cuenta');

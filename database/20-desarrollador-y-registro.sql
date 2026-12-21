@@ -1,10 +1,8 @@
--- 20 · El rol Desarrollador y el registro de movimientos (enmienda 21: RN-16, HU-17, CB-31). Va después del 19.
+-- 20 · El rol Desarrollador y el registro de movimientos. Va después del 19.
 
--- La cuenta Desarrollador se crea y se cambia solo aquí, en Supabase (perfiles.rol y perfiles.activo).
 alter table public.perfiles drop constraint perfiles_rol_check;
 alter table public.perfiles add constraint perfiles_rol_check check (rol in ('administrador', 'usuario', 'desarrollador'));
 
--- Nadie lee el rol ni la marca de temporal de otra cuenta: cada quien lee los suyos con mi_perfil().
 revoke select (rol, contrasena_temporal) on public.perfiles from authenticated;
 
 create or replace function public.mi_perfil()
@@ -34,7 +32,6 @@ $$;
 revoke execute on function public.es_desarrollador() from public, anon;
 grant execute on function public.es_desarrollador() to authenticated;
 
--- Sin llaves foráneas: el registro queda aunque se borre la cuenta, con su nombre y su rol de ese momento.
 create table public.movimientos (
   id            bigint generated always as identity primary key,
   en            timestamptz not null default now(),
@@ -54,7 +51,6 @@ create table public.movimientos (
 create index movimientos_en on public.movimientos (en);
 alter table public.movimientos enable row level security;
 revoke all on public.movimientos from anon, authenticated;
--- Ni la llave del servidor lo cambia: lo escriben solo las funciones de la base.
 revoke insert, update, delete, truncate, references, trigger on public.movimientos from service_role;
 
 create or replace function public.proteger_movimientos()
@@ -77,7 +73,6 @@ create trigger proteger_movimientos_vaciar
   before truncate on public.movimientos
   for each statement execute function public.proteger_movimientos();
 
--- El servidor manda la IP de quien usa la app en la cabecera x-entrevistas-ip.
 create or replace function public.ip_de_la_peticion()
 returns text
 language sql
@@ -88,7 +83,6 @@ as $$
 $$;
 revoke execute on function public.ip_de_la_peticion() from public, anon, authenticated;
 
--- Lo que anota el servidor: entrar, salir, intentos, cuentas y contraseñas.
 create or replace function public.anotar_movimiento(p_accion text, p_por uuid, p_cuenta uuid, p_cuenta_nombre text, p_correo text, p_ip text, p_detalle jsonb)
 returns void
 language sql
@@ -129,7 +123,6 @@ create trigger anotar_entrevista_guardada
   after insert or update of estado on public.entrevistas
   for each row execute function public.anotar_entrevista_guardada();
 
--- Un censo que agrega candidatos (por la app o directo por la API).
 create or replace function public.anotar_censo_subido()
 returns trigger
 language plpgsql
@@ -153,7 +146,6 @@ create trigger anotar_censo_subido
   referencing new table as nuevos
   for each statement execute function public.anotar_censo_subido();
 
--- Un cambio de rol o de "activo" hecho directo en Supabase. Los de la app (authenticator) los anota el servidor.
 create or replace function public.anotar_cambio_en_base()
 returns trigger
 language plpgsql
@@ -191,7 +183,6 @@ create trigger anotar_cambio_en_base
   after insert or delete or update of rol, activo on public.perfiles
   for each row execute function public.anotar_cambio_en_base();
 
--- Los movimientos y el historial (RN-14) juntos, con la cédula y el nombre del paciente.
 create or replace function public.filas_del_registro(p_desde timestamptz, p_hasta timestamptz)
 returns jsonb
 language sql
@@ -249,7 +240,6 @@ $$;
 revoke execute on function public.registro_del_dia(date) from public, anon;
 grant execute on function public.registro_del_dia(date) to authenticated;
 
--- 30 días (último mes) o 365 (último año), hasta hoy. La descarga queda anotada.
 create or replace function public.descargar_registro(p_dias integer)
 returns jsonb
 language plpgsql
@@ -280,7 +270,6 @@ $$;
 revoke execute on function public.descargar_registro(integer) from public, anon;
 grant execute on function public.descargar_registro(integer) to authenticated;
 
--- Cuentas: también actúa el Desarrollador; nadie toca una cuenta Desarrollador ni da ese rol desde la app (CB-31).
 create or replace function public.crear_perfil(p_por uuid, p_cuenta uuid, p_nombre text, p_correo text, p_rol text)
 returns text
 language plpgsql
@@ -294,7 +283,6 @@ begin
   if coalesce(p_rol, '') not in ('administrador', 'usuario') then
     return 'sin_permiso';
   end if;
-  -- La contraseña la puso el administrador: es temporal hasta que la persona la cambie.
   insert into public.perfiles (id, nombre, correo, rol, activo, contrasena_temporal)
   values (p_cuenta, p_nombre, p_correo, p_rol, true, true);
   return 'ok';
@@ -312,7 +300,6 @@ as $$
 declare
   v_actual public.perfiles%rowtype;
 begin
-  -- Se apartan los administradores activos, siempre en el mismo orden: dos cambios a la vez no dejan la base sin ninguno.
   perform 1 from public.perfiles where rol = 'administrador' and activo order by id for update;
   if not exists (select 1 from public.perfiles where id = p_por and rol in ('administrador', 'desarrollador') and activo) then
     return 'sin_permiso';
@@ -345,7 +332,6 @@ begin
     return 'sin_permiso';
   end if;
   if p_cuenta = p_por then return 'propia'; end if;
-  -- Apartarla impide que alguien le agregue actividad mientras se revisa.
   perform 1 from public.perfiles where id = p_cuenta for update;
   if not found then return 'no_existe'; end if;
   if exists (select 1 from public.perfiles where id = p_cuenta and rol = 'desarrollador') then return 'sin_permiso'; end if;
@@ -357,7 +343,6 @@ exception
 end;
 $$;
 
--- La limpieza de las pruebas borra también sus movimientos (se va con OB-48).
 create or replace function public.limpiar_pruebas()
 returns void
 language plpgsql
@@ -373,10 +358,8 @@ begin
   from public.perfiles where lower(correo) like 'tst-%@prueba.test';
   if cardinality(pruebas) = 0 then return; end if;
 
-  -- Solo dentro de esta transacción: los guardias dejan borrar entrevistas hechas, el historial y el registro.
   perform set_config('entrevistas.limpiando_pruebas', 'si', true);
 
-  -- Los de los censos que subieron y los que crearon sin censo.
   select coalesce(array_agg(c.id), '{}') into candidatos_de_prueba
   from public.candidatos c
   left join public.censos z on z.id = c.censo_id
@@ -384,7 +367,6 @@ begin
 
   delete from public.historial h where h.candidato_id = any(candidatos_de_prueba);
   delete from public.pedidos_rojo p where p.candidato_id = any(candidatos_de_prueba);
-  -- Si una cuenta de prueba dejó algo en un paciente de verdad, no se borra su historial: se avisa y no se borra nada.
   if exists (select 1 from public.historial where por = any(pruebas))
      or exists (select 1 from public.pedidos_rojo where pedido_por = any(pruebas) or para = any(pruebas) or respondido_por = any(pruebas)) then
     raise exception 'Las pruebas dejaron historial en pacientes que no son de prueba: no se borró nada' using errcode = 'check_violation';

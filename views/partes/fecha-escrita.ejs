@@ -1,4 +1,4 @@
-<%# El día se escribe a mano: el campo abre vacío, con la fecha de hoy de ejemplo. El ícono de calendario sale solo si carga el script: sin él, el campo funciona igual. %>
+<%# El campo abre vacío, con la fecha de hoy de ejemplo; el ícono de calendario sale solo si carga el script. %>
 <span class="fecha-escrita" data-fecha-escrita data-fecha-avisos="<%= JSON.stringify(avisos) %>">
   <input type="text" id="dia" name="dia" placeholder="<%= ejemplo %>" inputmode="numeric" autocomplete="off" maxlength="12" aria-describedby="error-dia">
   <button type="button" class="fecha-escrita__calendario" data-fecha-boton hidden aria-label="Elegir el día en el calendario">

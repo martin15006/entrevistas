@@ -11,10 +11,7 @@ const { leerCookie, ponerCookie, borrarCookie, nombreSeguro, quiereJson, respond
 const COOKIE_ACTIVIDAD = 'entrevistas_actividad';
 const MI_CUENTA = '/cuenta';
 
-/**
- * Cierra la sesión solo en este equipo (signOut() a secas la cierra en todos).
- * Si Supabase falla, el servidor la cierra con su llave: nunca queda viva a escondidas.
- */
+/** Cierra la sesión solo en este equipo; si Supabase falla, el servidor la cierra con su llave. */
 async function cerrarSesionLocal(supabase, { clientes, usuarioId, req, res } = {}) {
   let fallo = false;
   try {
@@ -102,10 +99,7 @@ function crearSesion({ clientes, claveFirma, produccion, reloj = Date.now, fabri
   return { requiereSesion, marcarActividad, olvidarActividad, anotar };
 }
 
-/**
- * Solo pasan los roles indicados, leídos de la tabla perfiles (nunca de algo que la persona pueda cambiar).
- * Va después de requiereSesion.
- */
+/** Solo pasan los roles indicados, leídos de la tabla perfiles; va después de requiereSesion. */
 function requiereRol(...roles) {
   return (req, res, next) => {
     if (roles.includes(req.cuenta?.rol)) return next();

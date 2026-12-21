@@ -264,8 +264,7 @@ test('PYA tanda 10 · con "Abrir igual" el rojo se le sigue pidiendo a Beto, y s
     assert.ok(pagina.texto.includes('CECI PRUEBA está haciendo esta entrevista. Solo esa persona puede marcar «Salió».'));
     assert.equal(entrevista.estado, 'pendiente');
 
-    // Mientras Ceci también la tiene abierta, Beto tampoco. Cuando Ceci sale del formulario, Beto sí
-    // (y con eso el pedido no sigue).
+    // Mientras Ceci también la tiene abierta, Beto tampoco; cuando Ceci sale del formulario, Beto sí (y el pedido no sigue).
     const beto = await entrar(servidor, 'beto');
     await beto.get(`/entrevistas/${entrevista.id}`);
     assert.equal((await beto.post(`/entrevistas/${entrevista.id}/salio`, {}, JSON_ACCEPT)).estado, 409);

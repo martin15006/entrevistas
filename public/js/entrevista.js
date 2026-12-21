@@ -136,7 +136,7 @@
   });
   document.addEventListener('entrevistas:saliendo', () => { sucio = false; });
 
-  // Cada 10 segundos se pregunta si hay un pedido de rojo. Si se cierra el diálogo con Esc, la pregunta queda escrita arriba.
+  // Cada 10 segundos se pregunta si hay un pedido de rojo; si se cierra el diálogo con Esc, queda escrito arriba.
   const CADA = 10000;
   const bloque = document.getElementById('pedido-rojo');
   const textoDelBloque = bloque?.querySelector('[data-pedido-texto]');
@@ -301,7 +301,7 @@
     });
   }
 
-  /** Manda el formulario; si el token venció (se entró de nuevo en otra pestaña), pide uno nuevo y lo manda otra vez, una sola. */
+  /** Manda el formulario; si el token venció, pide uno nuevo y lo manda otra vez, una sola. */
   async function mandar(extra = []) {
     let sinSesion = null;
     if (tokenViejo) {

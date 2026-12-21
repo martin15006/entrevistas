@@ -1,4 +1,4 @@
--- 18 · La entidad del censo (se guarda solo para mostrarla en Revisión) y la placa obligatoria al guardar o corregir una entrevista.
+-- 18 · La entidad del censo (solo para mostrarla en Revisión) y la placa obligatoria al guardar o corregir.
 
 alter table public.candidatos add column if not exists entidad text check (char_length(entidad) <= 120);
 
@@ -24,7 +24,6 @@ begin
   new.dias := old.dias;           new.orden := old.orden;
   new.entidad := old.entidad;
 
-  -- Se puede cambiar de color, pero una decisión no vuelve a quedar sin decidir.
   if new.decision is distinct from old.decision then
     if new.decision is null then
       raise exception 'Una decisión no vuelve a quedar sin decidir' using errcode = 'check_violation';
@@ -84,7 +83,6 @@ begin
   from jsonb_to_recordset(p_filas) as f(cedula text, fecha_ingreso date, nombre text, nombre_busqueda text)
   on conflict (cedula, fecha_ingreso) do nothing;
 
-  -- Los candidatos de este censo: los que ya estaban (con su decisión) no se tocan.
   with nuevos as (
     insert into public.candidatos (censo_id, estancia_id, piso, cama, dias, orden, entidad)
     select v_censo, e.id, f.piso, f.cama, f.dias, f.orden, nullif(f.entidad, '')
@@ -217,5 +215,4 @@ $$;
 revoke execute on function public.revision_del_censo(date) from public, anon;
 grant execute on function public.revision_del_censo(date) to authenticated;
 
--- "not valid": las entrevistas ya guardadas sin placa no se revisan, pero sí al corregirlas.
 alter table public.entrevistas add constraint entrevistas_placa_o_no_sabe check (estado <> 'entrevistado' or placa is not null or placa_no_sabe) not valid;

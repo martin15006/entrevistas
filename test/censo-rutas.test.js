@@ -19,7 +19,7 @@ const SIN_ENCABEZADOS = 'Este archivo no parece el censo consolidado: no encontr
 const YA_EXISTE = 'Ya hay un censo del 2026/11/06. Se agregarán solo los pacientes nuevos; lo que ya se revisó se conserva.';
 const FECHA_NO_VALIDA = 'Elige una fecha del censo que exista y que no sea posterior a hoy.';
 
-// 7 de noviembre de 2026 a las 10:00 en Colombia: "hoy" es 2026-11-07.
+// 7 de noviembre de 2026 a las 10:00 en Colombia.
 const AHORA = Date.parse('2026-11-07T15:00:00Z');
 
 const cuentas = () => [

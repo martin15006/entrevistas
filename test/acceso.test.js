@@ -96,7 +96,7 @@ test('HU-01.2 · con el correo y la contraseña correctos se entra a "Entrevista
     assert.equal(respuesta.ubicacion, '/entrevistas');
     const pagina = await nav.get('/entrevistas');
     assert.equal(pagina.estado, 200);
-    // El nombre va en el menú, junto a "Cerrar sesión" (Martín quitó el saludo de la página el 2026-12-10).
+    // El nombre va en el menú, junto a "Cerrar sesión".
     assert.ok(pagina.texto.includes('<p class="barra__usuario">ANA PRUEBA</p>'));
     assert.ok(pagina.texto.includes('Cerrar sesión'));
   });
@@ -292,7 +292,7 @@ test('HU-01.5 · si Supabase falla al cerrar la sesión, el servidor la cierra c
     falso.registro.cierreFalla = true;
     const salir = await nav.post('/salir');
     assert.equal(salir.ubicacion, '/login');
-    // El registro de movimientos (RN-16) también usa la llave del servidor: aquí se mira solo el cierre.
+    // El registro de movimientos también usa la llave del servidor: aquí se mira solo el cierre.
     const cierres = falso.registro.llamadasDeAdmin.filter((l) => l.nombre !== 'anotar_movimiento');
     assert.deepEqual(cierres, [{ nombre: 'cerrar_sesiones', argumentos: { p_usuario: 'id-ana' } }]);
     assert.equal(nav.cookies.has('sb-falso'), false, 'la cookie de la sesión se borró igual');

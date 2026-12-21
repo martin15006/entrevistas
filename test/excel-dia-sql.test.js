@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 23 (HU-15) en la base: el SQL 22 lo escribe Martín; esta prueba es su "examen".
+// El SQL de la hoja del día, leído como texto.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

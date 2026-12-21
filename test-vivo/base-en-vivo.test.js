@@ -1,7 +1,6 @@
 'use strict';
 
-// Pruebas en vivo contra el Supabase de desarrollo: npm run test:vivo
-// Crean cuentas y datos inventados (cédulas que empiezan por 99, censos de 1999) y al final los borran.
+// Pruebas en vivo contra el Supabase de desarrollo (npm run test:vivo), con datos inventados que al final se borran.
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -716,8 +715,7 @@ test('HU-10 · RN-14 · en vivo · Salió y Deshacer, con su historial; pasados 
   ]);
   assert.equal(historial[2].detalle.salio_por, cuentas.beto.id);
 
-  // Pasados 3 días ya no se puede deshacer. El reloj de este PC puede ir unos segundos distinto al de la base:
-  // por eso 2 minutos de margen a cada lado del límite.
+  // Pasados 3 días ya no se puede deshacer; 2 minutos de margen a cada lado, porque el reloj de este PC puede ir distinto.
   assert.deepEqual(await rpcDe('beto', 'marcar_salio', { p_id: dos.entrevista }), { resultado: 'ok' });
   const haceDias = (dias, segundos = 0) => new Date(Date.now() - dias * 24 * 60 * 60 * 1000 + segundos * 1000).toISOString();
   fila(await admin.from('entrevistas').update({ salio_en: haceDias(3, 120) }).eq('id', dos.entrevista).select('id'));
@@ -937,8 +935,7 @@ test('HU-11 · RN-14 · en vivo · corregir: solo una hecha, "corregida por", hi
   assert.deepEqual([deLaLlave.accion, deLaLlave.por, deLaLlave.detalle], ['corregir', null, { campos: ['telefono'] }]);
   assert.ok(Date.parse(deLaLlave.en) > antesDeLaLlave - 60 * 1000, 'la hora de la base, no la de la fila');
 
-  // A las 71:58 todavía se puede; a las 72:02, ya no (2 minutos de margen por el reloj de este PC).
-  // Corregirla no reinicia el plazo: sigue contando desde que se hizo.
+  // A las 71:58 todavía se puede y a las 72:02 ya no (2 minutos de margen); corregirla no reinicia el plazo.
   fila(await guardarComo('ana', dos.entrevista));
   const recienHecha = await enLaBase(dos);
   assert.equal(fila(await corregirComo('beto', dos, { ...DATOS_TST, telefono: '3004445566' }, recienHecha.version)).resultado, 'ok');
@@ -1185,7 +1182,7 @@ test('HU-04 · en vivo · subir el censo como lo hace la pantalla: resumen, guar
   });
 });
 
-// Va justo antes de la limpieza: borrar_lo_viejo se lleva todo lo de más de 365 días, también los censos de 1999 de las pruebas de antes.
+// Va antes de la limpieza: borrar_lo_viejo se lleva todo lo de más de 365 días, también los censos de 1999.
 test('HU-18 · RN-17 · en vivo · borrar_lo_viejo: el censo de hace 366 días se va con todo lo suyo (aunque la entrevista esté hecha), el de 365 se queda y se anota una sola vez', { skip: saltar }, async () => {
   const hoy = hoyBogota();
   const viejo = sumarDias(hoy, -366);

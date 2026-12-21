@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 21: el rol Desarrollador, el registro de movimientos (RN-16) y su pantalla (HU-17).
+// El rol Desarrollador, el registro de movimientos y su pantalla.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -330,7 +330,7 @@ test('HU-17.2 · HU-17.4 · cada opción baja su periodo en Excel, con su nombre
     assert.equal(ultimoMes.headers.get('content-disposition'), 'attachment; filename="registro-2026-11-04-a-2026-12-03.xlsx"');
     const ultimoAnio = await leerExcel(nav, { periodo: 'anio' });
     assert.equal(ultimoAnio.headers.get('content-disposition'), 'attachment; filename="registro-2025-12-04-a-2026-12-03.xlsx"');
-    // HU-17.4: la base anota cada descarga dentro de descargar_registro (ver registro-sql.test.js).
+    // La base anota cada descarga dentro de descargar_registro (ver registro-sql.test.js).
     assert.deepEqual(pedidos.descargas, [
       ['2026-11-20', '2026-11-20'], ['2026-02-01', '2026-02-28'], ['2026-11-04', '2026-12-03'], ['2025-12-04', '2026-12-03'],
     ]);

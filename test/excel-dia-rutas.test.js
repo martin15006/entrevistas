@@ -1,7 +1,6 @@
 'use strict';
 
-// Enmienda 23 (HU-15), paso 4: «Descargar Excel» en Entrevistados y Salieron, su ruta y su anotación en el registro.
-// Lo escribe Martín; esta prueba es su "examen". Todos los datos son inventados (CL-01).
+// «Descargar Excel» en Entrevistados y Salieron, su ruta y su anotación en el registro; todos los datos son inventados.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +11,7 @@ const { crearSupabaseFalso, crearNavegador } = require('./ayudantes/supabase-fal
 const { crearBaseFalsa } = require('./ayudantes/datos-falsos');
 const { QUE, detalleDe } = require('../lib/vista-registro');
 
-// 7 de noviembre de 2026 a las 10:00 en Colombia: "hoy" es 2026-11-07.
+// 7 de noviembre de 2026 a las 10:00 en Colombia.
 const AHORA = Date.parse('2026-11-07T15:00:00Z');
 const ANA = 'id-ana';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

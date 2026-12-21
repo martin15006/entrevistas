@@ -18,7 +18,7 @@ const TEMPORAL = 'Tu contraseña es temporal. Cámbiala para seguir.';
 const cuentas = () => [
   { id: LUIS, correo: 'luis@prueba.test', contrasena: 'clave-luis-123', perfil: { nombre: 'LUIS PRUEBA', rol: 'administrador', activo: true } },
   { id: ANA, correo: 'ana@prueba.test', contrasena: 'clave-ana-123', perfil: { nombre: 'ANA PRUEBA', rol: 'usuario', activo: true } },
-  // Un administrador con la contraseña que le dio otro administrador (RN-15).
+  // Un administrador con la contraseña que le dio otro administrador.
   {
     id: TOMAS,
     correo: 'tomas@prueba.test',

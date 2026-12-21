@@ -1,7 +1,6 @@
 'use strict';
 
-// Genera censos inventados con la estructura del real (ninguna cédula ni nombre de verdad).
-// Uso: npm run censo-prueba -- [--fecha 2026-11-06] [--filas 47] [--semilla 1] [--casos-borde] [--sin-fecha] [--formato xlsx|xls] [--salida ruta]
+// Censos inventados; opciones: --fecha --filas --semilla --casos-borde --sin-fecha --formato --salida.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -131,10 +130,7 @@ function celdaXml(valor, indice) {
   return `<Cell${atributo}><Data ss:Type="String">${escaparXml(valor)}</Data></Cell>`;
 }
 
-/**
- * Como lo exporta el sistema: un .xls que por dentro es XML 2003.
- * saltarVacias: salta las celdas vacías con ss:Index (algunos sistemas lo hacen así).
- */
+/** Como lo exporta el sistema: un .xls que por dentro es XML; saltarVacias salta las celdas vacías con ss:Index. */
 function escribirCensoXls(filas, { fecha = '2026-11-06', sinFecha = false, filaEncabezados = 3, saltarVacias = false } = {}) {
   const [anio, mes, dia] = fecha.split('-');
   const titulo = sinFecha ? 'Censo Consolidado de Camas' : `Censo Consolidado de Camas - Generado el: ${dia}/${mes}/${anio}`;

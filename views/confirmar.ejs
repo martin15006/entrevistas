@@ -11,7 +11,7 @@
       <% } %>
       <form class="acciones" method="post" action="<%= c.accion %>">
         <input type="hidden" name="_csrf" value="<%= locals.csrf || '' %>">
-        <%# Lo escrito viaja escondido: "Guardar" lo guarda y "Revisar" vuelve al formulario con todo. El relato va en un textarea para no perder sus saltos de línea. %>
+        <%# Lo escrito viaja escondido; el relato va en un textarea para no perder sus saltos de línea. %>
         <% for (const [nombre, valor] of (c.campos || [])) { %>
         <% if (nombre === 'relato') { %><textarea name="relato" hidden><%= valor %></textarea><% } else { %><input type="hidden" name="<%= nombre %>" value="<%= valor %>"><% } %>
         <% } %>

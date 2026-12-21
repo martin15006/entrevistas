@@ -1,7 +1,6 @@
 'use strict';
 
-// Revisa la base después de pegar los SQL: que las tablas existan, que sin sesión no se lea nada
-// y que las funciones del servidor existan. No lee ni muestra ningún dato. se usa el npm run revisar-base
+// npm run revisar-base: revisa la base después de pegar los SQL, sin leer ni mostrar ningún dato.
 
 const { createClient } = require('@supabase/supabase-js');
 
@@ -65,8 +64,7 @@ async function principal() {
   else mal('guardar_censo: ¡un visitante sin sesión la pudo usar!');
 
   console.log('\n5. Revisión, verde o rojo, entrevistas, el formulario, Salió y el pedido de rojo: solo cuentas activas');
-  // Un día lejano y un candidato, una entrevista o un pedido que no existen: aunque algo fallara,
-  // no se decidiría ni se guardaría nada de verdad.
+  // Un día lejano y algo que no existe: si algo fallara, no se decidiría ni se guardaría nada de verdad.
   const llamadas = [
     ['revision_del_censo', { p_fecha: '2099-12-31' }],
     ['decidir_candidato', { p_candidato: 0, p_decision: 'entrevistar', p_desde: null, p_pedir: false }],
@@ -145,7 +143,7 @@ async function principal() {
   else bien('candidatos.entidad existe');
 
   console.log('\n10. La entrevista sin censo (database/19): sus dos funciones');
-  // Con la llave del servidor no hay cuenta activa: la función existe si responde algo distinto de "no existe", y no guarda nada.
+  // Con la llave del servidor no hay cuenta activa: existe si responde algo distinto de "no existe"; no guarda nada.
   for (const [funcion, argumentos] of [
     ['guardar_entrevista_sin_censo', { p_paciente: {}, p_datos: {} }],
     ['corregir_entrevista_sin_censo', { p_id: 0, p_paciente: {}, p_datos: {}, p_version: 0 }],
@@ -191,7 +189,7 @@ async function principal() {
   else mal('hoja_del_dia: ¡un visitante sin sesión la pudo usar!');
 
   console.log('\n13. Abrir una entrevista queda anotado (database/23)');
-  // Con una acción que no existe, la base la rechaza (23514) sin guardar nada; si falta el dato de la entrevista, ni la encuentra (PGRST202).
+  // Una acción que no existe se rechaza (23514) sin guardar nada; si falta p_entrevista, ni se encuentra (PGRST202).
   const { error: deAnotar } = await servidor.rpc('anotar_movimiento', {
     p_accion: 'accion_que_no_existe', p_por: null, p_cuenta: null, p_cuenta_nombre: null, p_correo: null, p_ip: null, p_detalle: null, p_entrevista: -1,
   });
@@ -200,7 +198,7 @@ async function principal() {
   else mal(`anotar_movimiento: respondió algo inesperado (${deAnotar?.code ?? 'sin error'}).`);
 
   console.log('\n14. Lo que pasa de 365 días se borra solo (database/24)');
-  // No se llama con la llave del servidor: borraría de verdad. Con la de un visitante, si existe, la base se la niega (42501).
+  // Con la llave del servidor borraría de verdad: se llama como visitante, y la base se lo niega (42501).
   const { error: deBorrar } = await visitante.rpc('borrar_lo_viejo');
   if (deBorrar?.code === 'PGRST202') mal('borrar_lo_viejo: no existe. ¿Se pegó database/24-borrar-lo-viejo.sql?');
   else if (deBorrar) bien(`borrar_lo_viejo existe y un visitante no la puede usar (${deBorrar.code ?? deBorrar.status})`);

@@ -59,7 +59,7 @@ function crearApp(config, {
   app.get('/', (req, res) => res.redirect(303, '/entrevistas'));
 
   app.use(crearRutasDeEntrevistas({ reloj, sesion }));
-  // Una sola cuenta de lo que se abre por su número, para «Ver», «Corregir» y el formulario (enmienda 31).
+  // Una sola cuenta para «Ver», «Corregir» y el formulario.
   const frenar = crearFrenarAperturas({ freno: crearFrenoDeLecturas({ reloj }), anotar: sesion.anotar });
   app.use(crearRutasDeFormulario({ reloj, sesion, frenar }));
   app.use(crearRutasDeVer({ sesion, frenar }));
@@ -75,8 +75,7 @@ function crearApp(config, {
 
   app.use((req, res) => responderError(req, res, 404, MENSAJES.noEncontrada));
 
-  // Un error en cualquier ruta: se anota solo su código y la persona ve un mensaje general.
-  // Express reconoce el manejador de errores por sus 4 parámetros: no quitar next.
+  // Express reconoce este manejador de errores por sus 4 parámetros: no quitar next.
   app.use((error, req, res, next) => {
     const pedidoMalo = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500;
     if (!pedidoMalo) registrarError(`${req.method} ${req.route?.path ?? 'ruta'}`, error);

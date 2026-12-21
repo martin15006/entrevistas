@@ -56,7 +56,7 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron: las hechas ese día, ca
     salieron: [hecha(8, 'UCI', { por: 'BETO PRUEBA', en: '2026-11-12T16:00:00Z' })],
   });
   const entrevistados = armar(r, { pestana: 'entrevistados' });
-  // Enmiendas 26 y 27: el día se escribe a mano, el campo abre vacío y la lista de días salió.
+  // El día se escribe a mano, el campo abre vacío y ya no hay lista de días.
   assert.deepEqual(entrevistados.dia, { fecha: HOY, fechaTexto: '2026/11/12' });
   assert.equal(entrevistados.diaElegido, null, 'al abrir sin elegir un día, no se dice ninguno junto a «Día»');
   assert.equal('dias' in entrevistados, false, 'ya no hay lista de días');
@@ -97,7 +97,7 @@ test('HU-08.3 · enmienda 27 · el ejemplo del campo es la fecha de hoy, y los 7
   const manana = armarEntrevistas(resultado({ hoy: '2027-01-03', dia: '2027-01-03' }), { pestana: 'salieron', hoy: HOY });
   assert.equal(manana.ejemplo, '2027/01/03');
   assert.equal(manana.avisos.separador, 'La fecha debe tener «/» o «-» después del año y del mes: 2027/01/03.');
-  // Ya no hay aviso del servidor (enmienda 26): lo dice el script mientras se escribe.
+  // Ya no hay aviso del servidor: lo dice el script mientras se escribe.
   assert.equal('avisoFecha' in v, false);
 });
 

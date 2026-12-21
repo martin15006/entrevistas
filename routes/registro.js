@@ -6,17 +6,14 @@ const { hoyBogota, esFechaIso, esMesIso, leerDia } = require('../lib/fechas');
 const { armarRegistro, periodoDe, ultimos, ULTIMOS } = require('../lib/vista-registro');
 const { armarExcelDelRegistro, nombreDelArchivo } = require('../lib/excel-registro');
 
-/** HU-17: solo el Desarrollador ve y descarga el registro de movimientos. */
+/** Solo el Desarrollador ve y descarga el registro de movimientos. */
 function crearRutasDeRegistro({ reloj = Date.now } = {}) {
   const rutas = express.Router();
   const hoy = () => hoyBogota(new Date(reloj()));
 
   rutas.use('/registro', requiereRol('desarrollador'));
 
-  // Un día (?dia=AAAA-MM-DD) o un mes (?mes=AAAA-MM). Se actualiza a mano (HU-17.5).
-  // El día se escribe a mano («2026/12/18») y en la dirección queda «2026-12-18». Con el campo vacío, hoy.
-  // Lo que está mal lo frena el script, antes de mandar; si llega igual (sin JavaScript), no se avisa:
-  // se vuelve a lo que se veía ("actual", un día o un mes).
+  // Un día (?dia=AAAA-MM-DD) o un mes (?mes=AAAA-MM); vacío es hoy, y si llega algo mal se vuelve a lo que se veía.
   rutas.get('/registro', async (req, res) => {
     let entrada = req.query;
     if (!esMesIso(req.query.mes) && typeof req.query.dia === 'string') {
@@ -36,7 +33,7 @@ function crearRutasDeRegistro({ reloj = Date.now } = {}) {
     });
   });
 
-  // POST: descargar deja su propio movimiento en el registro (HU-17.4).
+  // Descargar deja su propio movimiento en el registro.
   rutas.post('/registro/descargar', async (req, res, next) => {
     const opcion = typeof req.body?.periodo === 'string' ? req.body.periodo : '';
     let rango;

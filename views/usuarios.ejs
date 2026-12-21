@@ -10,7 +10,7 @@
         <p class="aviso aviso--exito" role="status" data-flotante><%= locals.aviso %></p>
       <% } %>
 
-      <%# En el celular cada fila se ve como un bloque; data-titulo pone el nombre de la columna al lado del dato. Si la tabla no cabe, el marco se desliza de lado. %>
+      <%# En el celular cada fila es un bloque; data-titulo pone el nombre de la columna al lado del dato. %>
       <div class="usuarios__marco">
         <table class="usuarios__tabla">
           <thead>
@@ -42,7 +42,7 @@
       </div>
     </section>
 
-    <%# Un solo modal para todas las acciones: el JavaScript muestra los campos de cada una. El campo de la contraseña de quien confirma siempre se ve. %>
+    <%# Un solo modal para todas las acciones: el JavaScript muestra los campos de cada una. %>
     <dialog id="modal-cuenta" class="dialogo" aria-labelledby="modal-cuenta-titulo">
       <form id="modal-cuenta-formulario" class="formulario usuarios__modal" method="post" action="/usuarios/nueva" novalidate
             data-conexion="<%= t.conexion %>">

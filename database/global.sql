@@ -12,7 +12,7 @@ create table public.perfiles (
   creado_en timestamptz not null default now(),
   -- La puso el administrador: hasta cambiarla, la cuenta solo usa «Mi cuenta».
   contrasena_temporal boolean not null default false,
-  -- El rol Desarrollador se pone solo aquí, en Supabase (enmienda 21).
+  -- El rol Desarrollador se pone solo aquí, en Supabase.
   constraint perfiles_rol_check check (rol in ('administrador', 'usuario', 'desarrollador'))
 );
 create unique index perfiles_correo_unico on public.perfiles (lower(correo));
@@ -149,7 +149,7 @@ revoke select on public.perfiles from authenticated;
 grant select (id, nombre, rol, activo, creado_en) on public.perfiles to authenticated;
 -- Cada quien la lee al pedir su perfil; nadie la puede cambiar desde la página.
 grant select (contrasena_temporal) on public.perfiles to authenticated;
--- Desde la enmienda 21, nadie lee el rol ni la marca de temporal de otra cuenta: cada quien lee los suyos con mi_perfil().
+-- Nadie lee el rol ni la marca de temporal de otra cuenta: cada quien lee los suyos con mi_perfil().
 revoke select (rol, contrasena_temporal) on public.perfiles from authenticated;
 
 -- Decidir y crear o borrar entrevistas, solo por decidir_candidato; llenarlas y cambiarlas, solo por sus funciones.
@@ -2160,7 +2160,7 @@ grant execute on function public.marcar_contrasena_temporal(uuid, boolean) to se
 -- 14. La placa o «No sabe» es obligatoria para una entrevista hecha. "not valid": las ya guardadas sin placa no se revisan, pero sí al corregirlas.
 alter table public.entrevistas add constraint entrevistas_placa_o_no_sabe check (estado <> 'entrevistado' or placa is not null or placa_no_sabe) not valid;
 
--- 15. El rol Desarrollador y el registro de movimientos (enmienda 21: RN-16, HU-17).
+-- 15. El rol Desarrollador y el registro de movimientos.
 create or replace function public.mi_perfil()
 returns jsonb
 language sql
@@ -2261,7 +2261,7 @@ $$;
 revoke execute on function public.anotar_movimiento(text, uuid, uuid, text, text, text, jsonb, bigint) from public, anon, authenticated;
 grant execute on function public.anotar_movimiento(text, uuid, uuid, text, text, text, jsonb, bigint) to service_role;
 
--- Lo que pasa de 365 días se borra solo (RN-17): la llama el servidor al arrancar y cada 24 horas.
+-- Lo que pasa de 365 días se borra solo: la llama el servidor al arrancar y cada 24 horas.
 create or replace function public.borrar_lo_viejo()
 returns jsonb
 language plpgsql
@@ -2405,7 +2405,7 @@ create trigger anotar_cambio_en_base
   after insert or delete or update of rol, activo on public.perfiles
   for each row execute function public.anotar_cambio_en_base();
 
--- Los movimientos y el historial (RN-14) juntos, con la cédula y el nombre del paciente.
+-- Los movimientos y el historial juntos, con la cédula y el nombre del paciente.
 create or replace function public.filas_del_registro(p_desde timestamptz, p_hasta timestamptz)
 returns jsonb
 language sql
@@ -2466,7 +2466,7 @@ $$;
 revoke execute on function public.registro_entre(date, date) from public, anon;
 grant execute on function public.registro_entre(date, date) to authenticated;
 
--- Hasta un año. La descarga queda anotada (HU-17.4).
+-- Hasta un año. La descarga queda anotada.
 create or replace function public.descargar_registro(p_desde date, p_hasta date)
 returns jsonb
 language plpgsql

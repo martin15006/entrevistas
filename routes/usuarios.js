@@ -12,7 +12,7 @@ const { requiereRol, cerrarSesionLocal } = require('../middleware/sesion');
 
 const ROLES = { administrador: 'Administrador', usuario: 'Usuario', desarrollador: 'Desarrollador' };
 
-// La cuenta Desarrollador se maneja solo en Supabase: desde aquí nadie la toca (CB-31).
+// La cuenta Desarrollador se maneja solo en Supabase: desde aquí nadie la toca.
 const esDesarrollador = (c) => c?.rol === 'desarrollador';
 
 const AVISOS = {
@@ -95,7 +95,7 @@ function crearRutasDeUsuarios({
 
   const anotar = (req, accion, datos = {}) => sesion.anotar(req, accion, { por: req.cuenta.id, ...datos });
 
-  /** CB-31: la cuenta de un Desarrollador, o darle ese rol a alguien. Se anota el intento. */
+  /** La cuenta de un Desarrollador, o darle ese rol a alguien: se rechaza y se anota el intento. */
   async function sinPermisoSobre(req, res, objetivo, detalle) {
     await anotar(req, 'sin_permiso', { cuenta: objetivo?.id ?? null, cuentaNombre: objetivo?.nombre ?? null, detalle });
     return responderError(req, res, 403, MENSAJES.sinPermisoCuenta);
@@ -187,7 +187,7 @@ function crearRutasDeUsuarios({
     const clave = typeof req.query.aviso === 'string' && Object.hasOwn(AVISOS, req.query.aviso) ? req.query.aviso : null;
     const id = typeof req.query.id === 'string' ? req.query.id : '';
     const aviso = clave ? AVISOS[clave](lista.find((c) => c.id === id)) : null;
-    // Las cuentas Desarrollador solo las ve otro Desarrollador (enmienda 21).
+    // Las cuentas Desarrollador solo las ve otro Desarrollador.
     const visibles = req.cuenta.rol === 'desarrollador' ? lista : lista.filter((c) => !esDesarrollador(c));
     return res.render('usuarios', {
       titulo: 'Usuarios',

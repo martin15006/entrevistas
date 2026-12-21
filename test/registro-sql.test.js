@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 21 en la base (SQL 20): lo que se prueba leyendo el SQL. Lo que solo se ve corriendo va en vivo (OB-59).
+// El SQL del Desarrollador y el registro, leído como texto; lo que solo se ve corriendo va en las pruebas en vivo.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -44,7 +44,7 @@ test('RN-16 · solo el servidor anota, y lo de la base se anota solo', () => {
 
 test('HU-17 · RN-16 · el registro solo lo lee un Desarrollador activo; descargar se anota solo, y solo 30 o 365 días', () => {
   assert.match(funcion('es_desarrollador'), /public\.es_cuenta_activa\(\).*p\.rol = 'desarrollador'/);
-  // Enmienda 22: un día o un mes (registro_entre) y descargar cualquier periodo de hasta un año.
+  // Un día o un mes (registro_entre) y descargar cualquier periodo de hasta un año.
   for (const nombre of ['registro_entre', 'descargar_registro']) {
     assert.match(funcion(nombre), /\(p_desde date, p_hasta date\)/);
     assert.match(funcion(nombre), /security definer/);
@@ -56,7 +56,7 @@ test('HU-17 · RN-16 · el registro solo lo lee un Desarrollador activo; descarg
   assert.ok(permiso('revoke execute on function public.filas_del_registro(timestamptz, timestamptz) from public, anon, authenticated'));
   assert.match(funcion('descargar_registro'), /insert into public\.movimientos .* select 'descargar_registro'/);
   assert.match(funcion('registro_entre'), /to_char\(t\.en at time zone 'America\/Bogota', 'YYYY-MM'\)/, 'los meses con movimientos');
-  // Junta el registro y el historial (RN-14), con la cédula y el nombre del paciente.
+  // Junta el registro y el historial, con la cédula y el nombre del paciente.
   assert.match(funcion('filas_del_registro'), /from public\.movimientos m/);
   assert.match(funcion('filas_del_registro'), /from public\.historial h/);
   assert.match(funcion('filas_del_registro'), /'cedula', e\.cedula, 'paciente', e\.nombre/);
@@ -75,7 +75,7 @@ test('CB-31 · las funciones de cuentas: también actúa el Desarrollador, y nun
   assert.match(funcion('crear_perfil'), /if coalesce\(p_rol, ''\) not in \('administrador', 'usuario'\) then return 'sin_permiso'/);
   assert.match(funcion('cambiar_cuenta'), /if v_actual\.rol = 'desarrollador' or p_rol = 'desarrollador' then return 'sin_permiso'/);
   assert.match(funcion('borrar_cuenta'), /rol = 'desarrollador'\) then return 'sin_permiso'/);
-  // CB-18 sigue contando solo administradores.
+  // Sigue contando solo administradores.
   assert.match(funcion('cambiar_cuenta'), /\(select count\(\*\) from public\.perfiles where rol = 'administrador' and activo\) <= 1/);
 });
 

@@ -214,8 +214,7 @@ test('base · CL-06 · la lectura normal no acepta opciones, y la de pruebas sol
 
 test('base · CL-06 · si el hilo que abre el archivo se queda sin memoria, se rechaza y el servidor sigue', async () => {
   const archivo = await escribirCenso([fila({})]);
-  // Un hilo "glotón" que gasta memoria sin parar, con un tope de 32 MB.
-  // (Con topes de 2 MB V8 ni siquiera puede crear el hilo y tumba todo el proceso.)
+  // Un hilo glotón que gasta memoria sin parar, con tope de 32 MB (con 2 MB V8 ni puede crear el hilo).
   const gloton = path.join(__dirname, 'ayudantes', 'trabajador-gloton.js');
   await assert.rejects(
     leerCensoParaPruebas(archivo, { trabajadorParaPruebas: gloton, limiteMemoriaMb: 32 }),
@@ -243,8 +242,7 @@ test('RNF-01 · el hilo se reutiliza: con ExcelJS ya cargado, un censo de 300 fi
 
 test('base · CL-06 · si un archivo tumba el hilo compartido, el siguiente censo igual se lee', async () => {
   const archivo = await escribirCenso([fila({})]);
-  // Un censo de 2.000 filas tarda bastante más de 1 ms en leerse: con ese tope se corta
-  // seguro y se cierra el hilo compartido…
+  // Un censo de 2.000 filas tarda mucho más de 1 ms: con ese tope se corta seguro y se cierra el hilo compartido.
   const grande = await escribirCenso(inventarFilas({ cantidad: 2000 }));
   await assert.rejects(leerCensoParaPruebas(grande, { tiempoMaximoMs: 1 }), rechazaCon('NO_ES_XLSX', MENSAJE_NO_XLSX));
   assert.equal((await leerCenso(archivo)).filas.length, 1);

@@ -637,8 +637,7 @@ test('RN-14 · el historial tampoco se vacía, ni la llave del servidor lo escri
   assert.doesNotMatch(limpiar, /h\.por = any\(pruebas\)/, 'no borra por autor: solo los pacientes de las pruebas');
   assert.match(limpiar, /delete from public\.historial h\s+where h\.candidato_id in \(select c\.id from public\.candidatos c join public\.censos z on z\.id = c\.censo_id where z\.subido_por = any\(pruebas\)\);/);
   assert.ok(limpiar.indexOf("raise exception 'Las pruebas dejaron historial") < limpiar.indexOf('delete from public.entrevistas'));
-  // El archivo para vaciar la base de desarrollo prende el permiso de la limpieza antes del truncate
-  // (vive en docs/, que no se sube: en una copia del repositorio no está y no se revisa).
+  // El archivo para vaciar la base de desarrollo vive en docs/ (no se sube): en una copia no está y no se revisa.
   if (!fs.existsSync(path.join(RAIZ, 'docs', 'vaciar-base-desarrollo.sql'))) return;
   const vaciar = leer('docs', 'vaciar-base-desarrollo.sql');
   assert.ok(vaciar.indexOf("set_config('entrevistas.limpiando_pruebas', 'si', true)") > 0

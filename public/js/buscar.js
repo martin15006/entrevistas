@@ -1,7 +1,6 @@
 'use strict';
 
-// Escrito sin "?.", "??", flechas ni async: así también corre en celulares viejos.
-// Si al navegador le falta algo, el script no hace nada y queda el formulario normal.
+// Sin "?.", "??", flechas ni async, para celulares viejos; si algo falta, queda el formulario normal.
 
 (function () {
   var formulario = document.getElementById('buscar-formulario');

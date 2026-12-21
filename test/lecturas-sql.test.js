@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 31 (RN-16) en la base: el SQL 23 y global.sql. El examen de la parte de la base.
+// El SQL de anotar la entrevista abierta, leído como texto.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

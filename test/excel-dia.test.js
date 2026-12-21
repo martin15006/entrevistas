@@ -1,8 +1,6 @@
 'use strict';
 
-// Enmienda 23 (HU-15), paso 3, con la enmienda 24 (11 columnas, líneas y colores): los dos Excel del día.
-// Lo escribe Martín; esta prueba es su "examen". Lee el .xlsx que se genera, como lo abriría Excel.
-// Todos los datos son inventados (CL-01).
+// Los dos Excel del día: lee el .xlsx que se genera, como lo abriría Excel; todos los datos son inventados.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -121,7 +119,7 @@ test('HU-15.6 · listo para imprimir: horizontal, carta, ajustado al ancho; tít
     assert.equal(hoja.getCell('B4').alignment?.wrapText, true, `${nombre}: un texto largo baja de renglón en vez de cortarse`);
   }
   const hoja = await hojaDe('entrevistados', '2026-12-14', []);
-  // «Num. Cama» va en 14,44 (Martín, 2026-12-18): así su título cabe en un solo renglón.
+  // «Num. Cama» va en 14,44: así su título cabe en un solo renglón.
   assert.deepEqual(Array.from({ length: 11 }, (_, i) => hoja.getColumn(i + 1).width), [14.44, 13, 33.3, 6.1, 11, 7, 34.3, 22, 12, 37.1, 11.1]);
 });
 
@@ -146,7 +144,7 @@ test('HU-15.6 · enmienda 24 · el diseño: líneas finas en todas las celdas, t
       assert.equal(celda.fill?.fgColor?.argb, GRIS_CLARO, `${nombre}: el encabezado ${celda.address}, gris claro`);
     }
     assert.equal(hoja.getCell('A4').fill?.fgColor, undefined, `${nombre}: las filas de datos van sin color`);
-    // Enmienda 25: el color se pinta celda por celda; si se pinta la fila entera, sigue hasta el final de la hoja.
+    // El color se pinta celda por celda; si se pinta la fila entera, sigue hasta el final de la hoja.
     for (const fila of [1, 2, 3]) {
       assert.equal(hoja.getCell(fila, columnas + 1).fill?.fgColor, undefined, `${nombre}: el color de la fila ${fila} no pasa de la tabla`);
     }
@@ -155,7 +153,7 @@ test('HU-15.6 · enmienda 24 · el diseño: líneas finas en todas las celdas, t
 
 test('HU-15.6 · enmienda 25 · título y día más altos y con letra 12; las columnas cortas centradas, las demás a la izquierda, todas al medio', async () => {
   const salio = { ...completa, salio_en: '2026-12-15T13:05:00+00:00', salio_por: 'CUENTA INVENTADA' };
-  // Identificación se sumó a las centradas después de firmar ("Sí, la quiero centrada", 2026-12-17).
+  // Identificación también va centrada.
   for (const [nombre, columnas, centradas] of [['entrevistados', 11, [1, 2, 4, 5, 6, 9, 11]], ['salieron', 6, [1, 3, 5]]]) {
     const hoja = await hojaDe(nombre, '2026-12-14', [salio]);
     for (const fila of [1, 2]) {

@@ -46,8 +46,7 @@ test('base · CL-06 · un censo válido con 60 MB escondidos se rechaza (la revi
   const partes = leerEntradas(censo);
   // El mismo censo, armado otra vez a mano, se sigue leyendo bien…
   assert.equal((await leerCenso(crearZip(partes))).filas.length, 5);
-  // …pero con una "imagen" de 60 MB de ceros escondida, se rechaza. ExcelJS solo lo
-  // aceptaría: lo que lo frena es lib/zip-seguro.js dentro del hilo.
+  // Con una «imagen» de 60 MB de ceros escondida se rechaza: ExcelJS la aceptaría y la frena lib/zip-seguro.js.
   const conRelleno = crearZip([...partes, { nombre: 'xl/media/relleno.bin', datos: Buffer.alloc(60 * 1024 * 1024) }]);
   await assert.rejects(leerCenso(conRelleno), (error) => error.codigo === 'NO_ES_XLSX');
 });

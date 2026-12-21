@@ -1,4 +1,4 @@
--- 19 · Entrevistar a un paciente que no está en el censo: su candidato queda sin censo, en verde, y se corrige con sus datos.
+-- 19 · Entrevistar a un paciente que no está en el censo: su candidato queda sin censo, en verde.
 
 alter table public.candidatos alter column censo_id drop not null;
 
@@ -11,7 +11,6 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  -- Solo al corregir una entrevista sin censo se arreglan la cédula y el nombre escritos a mano.
   if coalesce(current_setting('entrevistas.corrigiendo_paciente', true), '') = 'si' then
     new.fecha_ingreso := old.fecha_ingreso;
     return new;
@@ -42,12 +41,10 @@ begin
   new.censo_id := old.censo_id;   new.estancia_id := old.estancia_id;
   new.dias := old.dias;           new.orden := old.orden;
   new.entidad := old.entidad;
-  -- El servicio y la cama solo cambian en un candidato sin censo, al corregir su entrevista.
   if not (old.censo_id is null and coalesce(current_setting('entrevistas.corrigiendo_paciente', true), '') = 'si') then
     new.piso := old.piso;         new.cama := old.cama;
   end if;
 
-  -- Se puede cambiar de color, pero una decisión no vuelve a quedar sin decidir.
   if new.decision is distinct from old.decision then
     if new.decision is null then
       raise exception 'Una decisión no vuelve a quedar sin decidir' using errcode = 'check_violation';
@@ -85,10 +82,8 @@ begin
   from public.perfiles where lower(correo) like 'tst-%@prueba.test';
   if cardinality(pruebas) = 0 then return; end if;
 
-  -- Solo dentro de esta transacción: los guardias dejan borrar entrevistas hechas y el historial.
   perform set_config('entrevistas.limpiando_pruebas', 'si', true);
 
-  -- Los de los censos que subieron y los que crearon sin censo.
   select coalesce(array_agg(c.id), '{}') into candidatos_de_prueba
   from public.candidatos c
   left join public.censos z on z.id = c.censo_id
@@ -96,7 +91,6 @@ begin
 
   delete from public.historial h where h.candidato_id = any(candidatos_de_prueba);
   delete from public.pedidos_rojo p where p.candidato_id = any(candidatos_de_prueba);
-  -- Si una cuenta de prueba dejó algo en un paciente de verdad, no se borra su historial: se avisa y no se borra nada.
   if exists (select 1 from public.historial where por = any(pruebas))
      or exists (select 1 from public.pedidos_rojo where pedido_por = any(pruebas) or para = any(pruebas) or respondido_por = any(pruebas)) then
     raise exception 'Las pruebas dejaron historial en pacientes que no son de prueba: no se borró nada' using errcode = 'check_violation';
@@ -142,7 +136,6 @@ begin
     raise exception 'La cuenta no está activa' using errcode = '42501';
   end if;
 
-  -- El día va de las 00:00 a las 24:00 de Colombia.
   v_dia := coalesce(p_fecha, v_hoy);
   v_desde := v_dia::timestamp at time zone 'America/Bogota';
   v_hasta := (v_dia + 1)::timestamp at time zone 'America/Bogota';
@@ -274,7 +267,6 @@ $$;
 revoke execute on function public.ver_entrevista(bigint) from public, anon;
 grant execute on function public.ver_entrevista(bigint) to authenticated;
 
--- El paciente escrito a mano, su candidato sin censo (en verde, a nombre de quien la hace) y la entrevista, en un solo paso.
 create or replace function public.guardar_entrevista_sin_censo(p_paciente jsonb, p_datos jsonb)
 returns jsonb
 language plpgsql
@@ -294,7 +286,6 @@ declare
   v_entrevista bigint;
   v_resultado jsonb;
 begin
-  -- Corre con permisos de dueño: esta revisión es la que deja afuera a quien no debe entrar.
   if not (select public.es_cuenta_activa()) then
     raise exception 'La cuenta no está activa' using errcode = '42501';
   end if;
@@ -311,7 +302,6 @@ begin
     raise exception 'Datos del paciente no válidos' using errcode = '22023';
   end if;
 
-  -- Dos «Nueva entrevista» de la misma cédula a la vez se hacen en fila.
   perform pg_advisory_xact_lock(hashtext('entrevista sin censo ' || v_cedula));
 
   select i.id into v_otra
@@ -332,7 +322,6 @@ begin
     select id into v_estancia from public.estancias where cedula = v_cedula and fecha_ingreso = v_hoy;
   end if;
 
-  -- Ya lo entrevistaron (o salió) hoy: no se hace otra.
   select id into v_otra from public.entrevistas where estancia_id = v_estancia;
   if v_otra is not null then
     return jsonb_build_object('resultado', 'ya_tiene', 'id', v_otra);
@@ -341,7 +330,6 @@ begin
   insert into public.candidatos (censo_id, estancia_id, piso, cama, dias, orden)
   values (null, v_estancia, v_piso, v_cama, 0, 1)
   returning id into v_candidato;
-  -- El guardia pone quién y cuándo, y el historial anota el verde.
   update public.candidatos set decision = 'entrevistar' where id = v_candidato;
 
   insert into public.entrevistas (estancia_id, candidato_id)
@@ -362,7 +350,6 @@ $$;
 revoke execute on function public.guardar_entrevista_sin_censo(jsonb, jsonb) from public, anon;
 grant execute on function public.guardar_entrevista_sin_censo(jsonb, jsonb) to authenticated;
 
--- Corregir una entrevista sin censo: además de sus datos, los 4 del paciente, que se escribieron a mano.
 create or replace function public.corregir_entrevista_sin_censo(p_id bigint, p_paciente jsonb, p_datos jsonb, p_version integer)
 returns jsonb
 language plpgsql
@@ -386,7 +373,6 @@ declare
   v_campos jsonb;
   v_resultado jsonb;
 begin
-  -- Corre con permisos de dueño: esta revisión es la que deja afuera a quien no debe entrar.
   if not (select public.es_cuenta_activa()) then
     raise exception 'La cuenta no está activa' using errcode = '42501';
   end if;
@@ -403,7 +389,6 @@ begin
     raise exception 'Datos del paciente no válidos' using errcode = '22023';
   end if;
 
-  -- Dos correcciones a la vez se hacen en fila.
   select i.candidato_id, i.estancia_id, c.censo_id, i.estado, i.version, i.entrevistado_en,
          coalesce(i.corregido_por, i.entrevistado_por)
   into v_candidato, v_estancia, v_censo, v_estado, v_version, v_entrevistado_en, v_ultimo_por
@@ -433,7 +418,6 @@ begin
   ) as x(orden, campo, cambio)
   where x.cambio;
 
-  -- Sin cambios en el paciente, es una corrección como cualquier otra.
   if jsonb_array_length(v_campos) = 0 then
     return public.corregir_entrevista(p_id, p_datos, p_version);
   end if;
@@ -461,7 +445,6 @@ begin
   update public.estancias set cedula = v_cedula, nombre = v_nombre, nombre_busqueda = v_busqueda where id = v_estancia;
   update public.candidatos set piso = v_piso, cama = v_cama where id = v_candidato;
   perform set_config('entrevistas.corrigiendo_paciente', '', true);
-  -- La versión sube aunque solo cambie el paciente: así otra corrección abierta antes no lo pisa.
   update public.entrevistas set version = version where id = p_id;
 
   insert into public.historial (accion, por, en, candidato_id, entrevista_id, detalle)
@@ -491,7 +474,6 @@ begin
     raise exception 'Búsqueda no válida' using errcode = '22023';
   end if;
 
-  -- 51 para saber si hay más de 50. Una sin censo cuenta desde el día en que se hizo.
   select coalesce(jsonb_agg(jsonb_build_object(
            'id', r.id, 'estado', r.estado, 'nombre', r.nombre, 'cedula', r.cedula,
            'piso', r.piso, 'cama', r.cama, 'censo_fecha', r.censo_fecha, 'sin_censo', r.sin_censo
@@ -505,7 +487,6 @@ begin
     join public.candidatos c on c.id = i.candidato_id
     left join public.censos z on z.id = c.censo_id
     join public.estancias e on e.id = i.estancia_id
-    -- Basta 1 carácter de cédula: lo escrito ya tiene 3 ("1.2" busca las que empiezan por 12).
     where (char_length(p_cedula) >= 1 and starts_with(e.cedula, p_cedula))
        or strpos(e.nombre_busqueda, p_texto) > 0
     order by coalesce(z.fecha, e.fecha_ingreso) desc, i.id desc

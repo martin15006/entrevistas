@@ -7,10 +7,7 @@ const { MENSAJES } = require('../lib/mensajes');
 const COOKIE_CSRF = 'entrevistas_csrf';
 const METODOS_QUE_CAMBIAN = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-/**
- * Cabeceras de seguridad. La CSP solo deja ejecutar JavaScript y CSS de nuestros archivos:
- * por eso las vistas no llevan <script> ni style="" en línea.
- */
+/** La CSP solo deja JavaScript y CSS de nuestros archivos: las vistas no llevan <script> ni style="" en línea. */
 function cabecerasSeguras({ produccion }) {
   const csp = [
     "default-src 'self'",

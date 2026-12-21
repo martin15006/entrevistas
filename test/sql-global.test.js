@@ -41,8 +41,7 @@ test('CL-11 · global.sql deja la base igual que aplicar los archivos numerados 
 test('base · la prueba de CL-11 de verdad nota una diferencia', () => {
   const base = leer('global.sql');
   const sinUnaPolitica = base.replace(/create policy "se borra solo una entrevista no hecha"[\s\S]*?;/, '');
-  // es_cuenta_activa sin la revisión de la sesión (como estaba en 01). Se reemplaza con una
-  // función porque, en un texto de reemplazo, "$$" significa un solo "$".
+  // es_cuenta_activa sin la revisión de la sesión; se reemplaza con una función porque en el texto "$$" vale un solo "$".
   const conFuncionVieja = base.replace(/\n  and exists \(\n    select 1 from auth\.sessions[\s\S]*?\n  \)/, () => '');
   assert.notDeepEqual(estadoDeLaBase([sinUnaPolitica]).politicas, estadoDeLaBase([base]).politicas);
   assert.notDeepEqual(estadoDeLaBase([conFuncionVieja]).funciones, estadoDeLaBase([base]).funciones);

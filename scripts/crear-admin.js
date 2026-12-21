@@ -1,7 +1,6 @@
 'use strict';
 
-// Crea el primer administrador desde la terminal: npm run crear-admin
-// La contraseña se escribe en la terminal (se ve como asteriscos) y no se guarda en ningún archivo.
+// Crea el primer administrador (npm run crear-admin); la contraseña se escribe en la terminal y no se guarda.
 
 const readline = require('node:readline/promises');
 const { leerConfiguracion } = require('../lib/configuracion');

@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 33 (HU-18.4): cómo se ve en el Registro el movimiento «Borró datos de más de 365 días».
+// Cómo se ve en el Registro el movimiento «Borró datos de más de 365 días».
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -1,7 +1,6 @@
 'use strict';
 
-// Ayudante de pruebas: las cuentas en memoria, con las mismas respuestas que las funciones del SQL 16 y el 20.
-// Usa las mismas cuentas que el Supabase falso: así una cuenta creada aquí puede entrar de verdad.
+// Las cuentas en memoria, con las respuestas de las funciones SQL y las mismas cuentas que el Supabase falso.
 
 function crearCuentasFalsas(falso) {
   const { cuentas, registro } = falso;
@@ -13,7 +12,7 @@ function crearCuentasFalsas(falso) {
   const fila = (c) => ({
     id: c.id, nombre: c.perfil.nombre, correo: c.correo, rol: c.perfil.rol, activo: c.perfil.activo, con_actividad: actividad.has(c.id),
   });
-  // Desde el SQL 20 también actúa el Desarrollador; nadie toca su cuenta ni da ese rol (CB-31).
+  // También actúa el Desarrollador; nadie toca su cuenta ni da ese rol.
   const esAdminActivo = (id) => perfiles().some((c) => c.id === id && ['administrador', 'desarrollador'].includes(c.perfil.rol) && c.perfil.activo);
   const esDesarrollador = (id) => perfiles().some((c) => c.id === id && c.perfil.rol === 'desarrollador');
   const adminsActivos = () => perfiles().filter((c) => c.perfil.rol === 'administrador' && c.perfil.activo).length;

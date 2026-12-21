@@ -1,7 +1,6 @@
 'use strict';
 
-// Escrito sin "?." ni "??": así también corre en celulares viejos.
-// Si no hay portapapeles, usa el método antiguo; si tampoco, deja el texto seleccionado.
+// Sin "?." ni "??" (celulares viejos); sin portapapeles usa el método antiguo o deja el texto seleccionado.
 
 (function () {
   var botones = document.querySelectorAll('button[data-copiar]');

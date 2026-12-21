@@ -29,7 +29,7 @@
 <body data-csrf="<%= locals.csrf || '' %>"<% if (locals.cuenta) { %> class="con-menu"<% } %>>
   <header class="barra">
     <% if (locals.cuenta) { %>
-    <%# El botón abre el panel con popover, que ya trae el navegador: no hace falta JavaScript. Va primero para que la tecla Tab siga el mismo orden que se ve. %>
+    <%# El botón abre el panel con popover del navegador, sin JavaScript; va primero para que Tab siga el orden que se ve. %>
     <button type="button" class="barra__abrir" popovertarget="menu-principal">
       <svg class="icono" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       Menú

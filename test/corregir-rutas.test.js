@@ -120,7 +120,7 @@ test('HU-11.1 · las mismas validaciones de HU-09: no se guarda nada y cada camp
     const faltan = await corregir(nav, hecha, { edad: '', relato: '   ' });
     assert.equal(faltan.estado, 422);
     assert.deepEqual(json(faltan), { errores: { edad: 'Falta este dato.', relato: 'Falta este dato.' }, primero: 'edad' });
-    // Enmienda 19: al corregir tampoco se puede dejar la placa vacía sin "No sabe".
+    // Al corregir tampoco se puede dejar la placa vacía sin «No sabe».
     const sinPlaca = await corregir(nav, hecha, { placa: '' });
     assert.equal(sinPlaca.estado, 422);
     assert.deepEqual(json(sinPlaca), { errores: { placa: 'Falta este dato.' }, primero: 'placa' });
@@ -160,8 +160,7 @@ test('CB-17 · si otra persona la corrigió mientras tanto, gana la primera; CB-
 });
 
 test('Enmienda 9 · pasados 3 días ya no se corrige: la fila lo dice, la página lo dice y el servidor no lo deja', async () => {
-  // Se hizo hace 71:59 (todavía se puede) y después hace 72:00 (ya no).
-  // El reloj no se adelanta: adelantarlo 3 días cerraría la sesión por inactividad.
+  // Se hizo hace 71:59 (todavía se puede) y después hace 72:00 (ya no); el reloj no se adelanta (cerraría la sesión).
   const { app, hecha } = await preparar({ hecha: new Date(AHORA - 72 * HORA + 60 * 1000).toISOString() });
   // En Colombia, el día en que se hizo.
   const dia = '2026-11-04';

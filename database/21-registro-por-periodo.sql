@@ -1,9 +1,8 @@
--- 21 · El registro por día o por mes, y descargar lo que se está viendo (enmienda 22: HU-17.1, 17.2, 17.5). Va después del 20.
+-- 21 · El registro por día o por mes, y descargar lo que se está viendo. Va después del 20.
 
 drop function public.registro_del_dia(date);
 drop function public.descargar_registro(integer);
 
--- Un día (desde = hasta) o un mes. Trae también los meses que tienen movimientos, para la lista.
 create or replace function public.registro_entre(p_desde date, p_hasta date)
 returns jsonb
 language plpgsql
@@ -33,7 +32,6 @@ $$;
 revoke execute on function public.registro_entre(date, date) from public, anon;
 grant execute on function public.registro_entre(date, date) to authenticated;
 
--- Hasta un año. La descarga queda anotada (HU-17.4).
 create or replace function public.descargar_registro(p_desde date, p_hasta date)
 returns jsonb
 language plpgsql

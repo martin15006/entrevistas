@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 31 (HU-14.6): el freno por cuenta de las entrevistas que se abren por su número.
+// El freno por cuenta de las entrevistas que se abren por su número.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

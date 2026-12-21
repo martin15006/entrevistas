@@ -72,10 +72,7 @@ function quitarCheck(definicion) {
   throw new Error(`Paréntesis sin cerrar en: ${definicion}`);
 }
 
-/**
- * "drop constraint": una regla con nombre se va de la tabla; la de una columna (Postgres la llama
- * <tabla>_<columna>_check) se le quita a su columna. Si no está, falla: así nada se escapa.
- */
+/** "drop constraint": una regla con nombre se va de la tabla, y la de una columna se le quita a su columna. */
 function quitarRegla(tabla, nombreTabla, nombre) {
   const antes = tabla.reglas.length;
   tabla.reglas = tabla.reglas.filter((regla) => !regla.toLowerCase().startsWith(`constraint ${nombre} `));

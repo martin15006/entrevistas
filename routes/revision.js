@@ -30,9 +30,7 @@ function crearRutasDeRevision({ reloj = Date.now } = {}) {
     });
   }
 
-  // El día se escribe a mano («2026/11/05»); en la dirección siempre queda «2026-11-05». Con el campo vacío, el censo más reciente.
-  // Lo que está mal lo frena el script, antes de mandar; si llega igual (sin JavaScript), no se avisa:
-  // se queda en el censo que estaba ("actual").
+  // Día «AAAA-MM-DD» en la dirección; vacío es el censo más reciente, y si llega algo mal se queda en el que estaba.
   rutas.get('/revision', async (req, res) => {
     let dia = null;
     const escrito = typeof req.query.dia === 'string' ? req.query.dia.trim() : '';

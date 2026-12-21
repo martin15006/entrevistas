@@ -1,8 +1,6 @@
 'use strict';
 
-// Servidor de desarrollo (npm run dev): se reinicia solo cuando un archivo vigilado se guarda, se crea o se borra.
-// En Windows, node --watch también reiniciaba cuando un archivo solo se LEÍA (cambia su "último acceso").
-// Aquí se compara la fecha de guardado y el tamaño, que leer no cambia.
+// npm run dev: se reinicia cuando un archivo cambia de verdad (node --watch también reiniciaba al leer).
 
 const fs = require('node:fs');
 const path = require('node:path');

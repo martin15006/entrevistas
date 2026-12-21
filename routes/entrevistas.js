@@ -41,9 +41,7 @@ function crearRutasDeEntrevistas({ reloj = Date.now, sesion } = {}) {
 
   rutas.get('/entrevistas', async (req, res) => {
     const pestana = esPestana(req.query.pestana) ? req.query.pestana : 'pendientes';
-    // El día se escribe a mano («2026/12/18»); en la dirección siempre queda «2026-12-18».
-    // Con el campo vacío se ve la lista de hoy. Lo que está mal lo frena el script, antes de mandar;
-    // si llega igual (sin JavaScript), no se avisa: se queda en el día que estaba ("actual").
+    // El día va en la dirección como «AAAA-MM-DD»; vacío es hoy, y si llega algo mal se queda en el día que estaba.
     let dia = null;
     const escrito = typeof req.query.dia === 'string' ? req.query.dia.trim() : '';
     if (pestana !== 'pendientes' && escrito !== '') {

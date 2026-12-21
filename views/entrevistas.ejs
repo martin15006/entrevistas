@@ -31,7 +31,7 @@
           <input type="hidden" name="pestana" value="<%= v.pestana %>">
           <%# Si falla el script y lo escrito está mal, se vuelve a este día. %>
           <input type="hidden" name="actual" value="<%= v.dia.fecha %>">
-          <%# El día se dice junto a «Día» solo si se eligió uno con «Ver»; el campo abre vacío para que nadie lea otro día sin darse cuenta. %>
+          <%# El día se dice junto a «Día» solo si se eligió uno con «Ver»; el campo abre vacío a propósito. %>
           <div class="selector-dia__titulo">
             <label class="campo__nombre" for="dia">Día</label>
             <% if (v.diaElegido) { %><span class="selector-dia__viendo"><%= v.diaElegido %></span><% } %>

@@ -1,3 +1,4 @@
+-- 23 · Abrir una entrevista queda anotado («ver_entrevista», «ver_frenado»). Va después del 22.
 alter table public.movimientos drop constraint movimientos_accion_check;
 alter table public.movimientos add constraint movimientos_accion_check check (accion
 in ('entrar', 'contrasena_equivocada', 'bloqueo', 'salir', 'sesion_vencida', 'subir_censo', 'guardar_entrevista', 'crear_cuenta', 'editar_cuenta',

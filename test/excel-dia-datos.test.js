@@ -1,7 +1,6 @@
 'use strict';
 
-// Enmienda 23 (HU-15), paso 2: el servidor le pide la hoja a la base y puede anotar la descarga.
-// Lo escribe Martín; esta prueba es su "examen".
+// El servidor le pide la hoja a la base y puede anotar la descarga.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

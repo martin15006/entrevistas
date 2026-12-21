@@ -6,8 +6,7 @@ const { precalentarLector } = require('./lib/censo');
 const { crearClientes } = require('./lib/supabase');
 const { crearBorradorDeLoViejo } = require('./lib/borrar-lo-viejo');
 
-// El .env se carga aquí y no con --env-file: en "npm run dev", --env-file hace que Node vigile toda la carpeta del
-// proyecto (node_modules incluido) y el servidor se reinicia solo. Las variables que ya existen no se pisan.
+// El .env se carga aquí y no con --env-file: con "npm run dev" haría que el servidor se reinicie solo.
 try {
   process.loadEnvFile();
 } catch (error) {

@@ -7,7 +7,7 @@ const { CONFIG, conServidor } = require('./ayudantes/servidor');
 const { crearSupabaseFalso, crearNavegador } = require('./ayudantes/supabase-falso');
 const { crearBaseFalsa } = require('./ayudantes/datos-falsos');
 
-// 7 de noviembre de 2026 a las 10:00 en Colombia: "hoy" es 2026-11-07.
+// 7 de noviembre de 2026 a las 10:00 en Colombia.
 const AHORA = Date.parse('2026-11-07T15:00:00Z');
 
 const cuentas = () => [
@@ -115,7 +115,7 @@ test('HU-08.3 · enmienda 5 · Entrevistados y Salieron: las hechas HOY, cada un
     assert.ok(hechas.includes('<span class="fila-entrevista__quien">Censo del 2026/11/05 · BETO PRUEBA · 08:00</span>'), 'hecha hoy, con su censo');
     assert.ok(!hechas.includes('PACIENTE 3 PRUEBA'), 'la del 06/11 se hizo otro día');
     assert.ok(!hechas.includes('<a class="fila-entrevista"'), 'la fila de una hecha no abre el formulario de llenar');
-    // Enmienda 19: una sola lista, sin títulos de servicio; el servicio va en la fila.
+    // Una sola lista, sin títulos de servicio; el servicio va en la fila.
     assert.ok(!hechas.includes('class="grupo__titulo"'), 'sin títulos de servicio');
     assert.ok(hechas.includes('<span class="fila-entrevista__cama">Cama 1 · UCI</span>'));
     assert.ok(hechas.includes(`<a class="boton boton--secundario fila-entrevista__accion" href="/entrevistas/${deHoy.id}/corregir">Corregir</a>`));

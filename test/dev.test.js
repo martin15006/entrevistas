@@ -1,7 +1,6 @@
 'use strict';
 
-// El servidor de desarrollo se reinicia solo cuando un archivo cambia de verdad: en Windows, leerlo
-// cambia su "último acceso", y node --watch lo tomaba como un cambio (2026-12-11).
+// El servidor de desarrollo se reinicia solo cuando un archivo cambia de verdad (en Windows, leerlo cambia su acceso).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

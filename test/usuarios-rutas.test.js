@@ -93,7 +93,7 @@ test('HU-02.1 · el admin ve cada cuenta con nombre, correo, rol y estado', asyn
     assert.ok(eva.includes(celda('Rol', 'Usuario')) && eva.includes(celda('Estado', 'Desactivada')));
     const luisFila = filaDe(pagina.texto, 'LUIS PRUEBA');
     assert.ok(luisFila.includes(celda('Rol', 'Administrador')) && luisFila.includes(celda('Estado', 'Activa')));
-    // Enmienda 17: una tabla con una columna por dato y por acción.
+    // Una tabla con una columna por dato y por acción.
     for (const columna of ['Nombre', 'Correo', 'Rol', 'Estado', 'Editar', 'Contraseña', 'Activar o desactivar', 'Borrar']) {
       assert.ok(pagina.texto.includes(`<th scope="col">${columna}</th>`), `falta la columna ${columna}`);
     }
@@ -301,7 +301,7 @@ test('HU-02.3 · "Cuenta creada." y la persona entra con su contraseña temporal
     assert.ok(filaNora.includes(celda('Rol', 'Usuario')) && filaNora.includes(celda('Estado', 'Activa')));
     assert.equal(falso.cuentas.at(-1).correo, 'nora@prueba.test');
 
-    // RN-15: la contraseña la puso el administrador, así que es temporal.
+    // La contraseña la puso el administrador, así que es temporal.
     const nora = crearNavegador(base);
     await nora.get('/login');
     assert.equal((await nora.post('/login', { correo: 'nora@prueba.test', contrasena: 'temporal1' })).ubicacion, '/cuenta');
@@ -440,7 +440,7 @@ test('HU-02.9 · restablecer: "Contraseña cambiada. Dásela a [nombre] en perso
     assert.equal((await ana.get('/buscar')).ubicacion, '/login', 'en su siguiente acción le pide iniciar sesión');
     const vieja = await intentarEntrar(base, 'ana@prueba.test', 'clave-ana-123');
     assert.ok(vieja.texto.includes('Correo o contraseña incorrectos.'));
-    // La de otra persona queda temporal (RN-15): al entrar, lo primero es «Mi cuenta».
+    // La de otra persona queda temporal: al entrar, lo primero es «Mi cuenta».
     assert.equal((await intentarEntrar(base, 'ana@prueba.test', 'temporal-nueva')).ubicacion, '/cuenta');
   });
 });
@@ -562,8 +562,7 @@ test('RNF-17 · Usuarios: el modal y cada página sin JavaScript marcan con «*�
   await conServidor(app, async (base) => {
     const luis = await comoLuis(base);
     const confirmar = { nombre: 'Escribe tu contraseña para confirmar', requerido: true };
-    // El modal sirve a todas las acciones: el script muestra solo los campos de cada una; la contraseña de la cuenta
-    // recibe su nombre según la acción, así que en la página todavía no lo tiene.
+    // El modal sirve a todas las acciones: el script muestra solo los campos de cada una y nombra la contraseña.
     assert.deepEqual(camposObligatorios((await luis.get('/usuarios')).texto), [
       { nombre: 'Nombre', requerido: true },
       { nombre: 'Correo', requerido: true },

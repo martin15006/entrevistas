@@ -1,3 +1,4 @@
+-- 24 · Lo que pasa de 365 días se borra solo: borrar_lo_viejo(). Va después del 23.
 alter table public.movimientos drop constraint movimientos_accion_check;
 alter table public.movimientos add constraint movimientos_accion_check check (accion
 in ('entrar', 'contrasena_equivocada', 'bloqueo', 'salir', 'sesion_vencida', 'subir_censo', 'guardar_entrevista', 'crear_cuenta', 'editar_cuenta',

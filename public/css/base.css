@@ -1,7 +1,4 @@
-/*
-  Cómo están los estilos: base.css (variables y reglas globales), componentes.css (lo que comparten
-  varias pantallas) y paginas/<pantalla>.css (solo las clases de esa pantalla). Nada de estilos en línea, por la CSP.
-*/
+/* Estilos: base.css (variables), componentes.css (lo compartido) y paginas/<pantalla>.css; nada en línea (CSP). */
 
 :root {
   --fondo: #f5f6f8;

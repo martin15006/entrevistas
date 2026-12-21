@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 33 (RN-17, HU-18) en la base: el SQL 24 y global.sql. El examen de la parte de la base.
+// El SQL de borrar lo de más de 365 días, leído como texto.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

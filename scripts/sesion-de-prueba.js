@@ -1,8 +1,6 @@
 'use strict';
 
-// Deja una sesión de prueba lista para cargar en el navegador, sin escribir contraseñas en la pantalla.
-// Uso (con el servidor encendido): node --env-file=.env scripts/sesion-de-prueba.js <admin|usuario> <archivo.json> [url]
-// Las contraseñas son al azar y viven solo en .env.pruebas. El archivo de sesión se borra al terminar.
+// Sesión de prueba para el navegador, sin escribir contraseñas en pantalla (al azar, solo en .env.pruebas).
 
 const fs = require('node:fs');
 const path = require('node:path');

@@ -1,13 +1,8 @@
 'use strict';
 
-// Enmienda 30 (RNF-17): qué campos de una página llevan «*». El «*» rojo lo dibuja la clase campo--obligatorio (en
-// public/css/componentes.css); esta lectura mira el HTML: qué campos la llevan, cómo se llaman y si el campo dice `required`.
+// Qué campos de una página llevan «*» (clase campo--obligatorio), cómo se llaman y si su campo dice required.
 
-/**
- * Los campos marcados como obligatorios, en el orden de la página: { nombre, requerido }.
- * La clase va en el contenedor del campo (label, div o fieldset); el nombre es el primer campo__nombre que trae adentro,
- * y "requerido" mira que el primer input, select o textarea de ese campo lleve `required`.
- */
+/** Los campos marcados como obligatorios, en el orden de la página: { nombre, requerido }. */
 function camposObligatorios(html) {
   const campos = [];
   const abre = /<(?:label|div|fieldset)\b[^>]*class="[^"]*\bcampo--obligatorio\b[^"]*"[^>]*>/g;

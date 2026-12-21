@@ -147,8 +147,7 @@ test('HU-10.2 · en Salieron, "Deshacer" pregunta y la devuelve a Pendientes con
 
 test('HU-10.2 · pasados 3 días ya no se puede deshacer: la fila lo dice y el servidor tampoco lo deja', async () => {
   const { app, verde } = await preparar();
-  // Se marcó hace 71:59 (todavía se puede) y después hace 72:00 (ya no).
-  // El reloj no se adelanta: adelantarlo 3 días cerraría la sesión por inactividad.
+  // Se marcó hace 71:59 (todavía se puede) y después hace 72:00 (ya no); el reloj no se adelanta (cerraría la sesión).
   const e = Object.assign(verde('994003'), { estado: 'salio', salioPor: 'id-beto', salioEn: new Date(AHORA - 72 * HORA + 60 * 1000).toISOString() });
   // En Colombia, el día en que se marcó.
   const dia = '2026-11-04';

@@ -8,7 +8,7 @@ const { crearSupabaseFalso, crearNavegador } = require('./ayudantes/supabase-fal
 const { crearBaseFalsa } = require('./ayudantes/datos-falsos');
 const { camposObligatorios, nombresObligatorios, nombresDeCampos } = require('./ayudantes/obligatorios');
 
-// 7 de noviembre de 2026 a las 10:00 en Colombia: "hoy" es 2026-11-07.
+// 7 de noviembre de 2026 a las 10:00 en Colombia.
 const AHORA = Date.parse('2026-11-07T15:00:00Z');
 const JSON_ACCEPT = { accept: 'application/json' };
 const json = (respuesta) => JSON.parse(respuesta.texto);

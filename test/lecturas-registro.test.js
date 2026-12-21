@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 31 (RN-16): las dos acciones nuevas del Registro, en palabras y en lo que anota el servidor.
+// Las dos acciones nuevas del Registro, en palabras y en lo que anota el servidor.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

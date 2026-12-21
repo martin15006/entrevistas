@@ -281,12 +281,6 @@
     width: 100%;
     padding: 2rem 1.5rem;
   }
-
-  /* Al centro de la parte de la página, no de toda la pantalla: así queda sobre la caja del módulo. */
-  .con-menu .aviso--flotante {
-    left: calc(var(--ancho-menu) + (100% - var(--ancho-menu)) / 2);
-    max-width: min(32rem, calc(100% - var(--ancho-menu) - 2 * var(--espacio)));
-  }
 }
 
 .contenido {
@@ -360,8 +354,7 @@
   font-weight: 600;
 }
 
-/* Un campo que el programa exige lleva un «*» rojo junto a su nombre. La segunda línea le da texto alternativo vacío
-   donde se entiende: el lector de pantalla ya oye «obligatorio» por el required y no necesita oír «asterisco». */
+/* El «*» rojo de lo obligatorio; el texto alternativo vacío evita que se lea «asterisco». */
 .campo--obligatorio > .campo__nombre::after {
   content: " *";
   content: " *" / "";
@@ -437,7 +430,7 @@
   background: var(--peligro);
 }
 
-/* Arriba al centro, encima de todo, y del ancho de su texto: left 50 % lo pone en la mitad y translateX(-50 %) lo devuelve la mitad de su propio ancho. */
+/* Arriba al centro y del ancho de su texto: left 50 % lo pone en la mitad y translateX(-50 %) lo devuelve. */
 .aviso--flotante {
   position: fixed;
   top: calc(var(--espacio) + env(safe-area-inset-top, 0px));

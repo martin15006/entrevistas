@@ -101,3 +101,13 @@ test('RNF-17 · el «*» rojo de lo obligatorio lo dibuja una sola regla, y no l
   assert.match(regla[1], /content:\s*" \*"\s*\/\s*"";/, 'el «*» con texto alternativo vacío: el lector de pantalla ya oye «obligatorio» del required');
   assert.match(regla[1], /color:\s*var\(--peligro\)/, 'rojo');
 });
+
+test('base · los avisos flotantes quedan al centro de toda la ventana, también con el menú fijo del computador', () => {
+  const css = fs.readFileSync(path.join(CSS, 'componentes.css'), 'utf8');
+  const regla = /\n\.aviso--flotante\s*\{([^}]*)\}/.exec(css);
+  assert.ok(regla, 'falta .aviso--flotante');
+  assert.match(regla[1], /left:\s*50%;/);
+  assert.match(regla[1], /transform:\s*translateX\(-50%\);/);
+  assert.doesNotMatch(css, /\.con-menu \.aviso--flotante/, 'con el menú fijo no se corre a un lado: sigue en el centro de la ventana');
+  assert.doesNotMatch(regla[1], /--ancho-menu/);
+});

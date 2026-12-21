@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 31 (HU-14.6 y RN-16): lo que se abre por su número queda anotado y se frena si es a la carrera.
+// Lo que se abre por su número queda anotado y se frena si es a la carrera.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

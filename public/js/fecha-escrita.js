@@ -1,18 +1,11 @@
 'use strict';
 
-// El día se escribe como 2026/12/18 (o 2026-12-18: el teclado numérico del celular no trae la «/»). Con JavaScript:
-// - mientras se escribe, debajo del campo sale en rojo lo que está mal, y solo mientras está mal;
-// - «Ver» no manda una fecha mal escrita;
-// - un ícono abre el calendario del navegador, y el día elegido se escribe solo en el campo.
-// Sin JavaScript, el campo de texto funciona igual: si llega algo mal, el servidor se queda en el día que estaba.
+// Con JavaScript: aviso rojo mientras el día está mal, «Ver» no manda lo malo y un ícono abre el calendario.
 (() => {
   const esBisiesto = (anio) => (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0;
   const diasDelMes = (anio, mes) => [31, esBisiesto(anio) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mes - 1];
 
-  /**
-   * Qué texto del aviso corresponde a lo escrito ('' si está bien, o si solo falta terminar de escribirlo).
-   * Con "completo" (al salir del campo o al tocar «Ver»), lo que falta por escribir también cuenta como error.
-   */
+  /** Qué aviso corresponde a lo escrito ('' si está bien); con "completo" (al salir del campo), lo que falta es error. */
   function revisar(crudo, completo) {
     // «-» vale lo mismo que «/», y se pueden mezclar.
     const texto = crudo.trim().replaceAll('-', '/');
@@ -35,7 +28,7 @@
     return '';
   }
 
-  /** "2026/1/5" o "2026-1-5" → "2026-01-05" (lo que entiende el calendario del navegador); lo que no sea una fecha, vacío. */
+  /** "AAAA/M/D" o "AAAA-M-D" → "AAAA-MM-DD" (lo que entiende el calendario); lo que no sea una fecha, vacío. */
   function aIso(escrito) {
     if (escrito.trim() === '' || revisar(escrito, true) !== '') return '';
     const [anio, mes, dia] = escrito.trim().replaceAll('-', '/').split('/');

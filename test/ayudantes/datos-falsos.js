@@ -117,7 +117,7 @@ function crearBaseFalsa({ reloj = Date.now } = {}) {
 
   function fabrica(cliente) {
     const datos = crearDatos(cliente);
-    // Los nombres de las demás cuentas sí se leen (el rol no: enmienda 21).
+    // Los nombres de las demás cuentas sí se leen (el rol no).
     const nombreDe = async (id) => (id ? (await cliente.from('perfiles').select('nombre').eq('id', id).maybeSingle()).data?.nombre ?? null : null);
     const yo = async () => (await cliente.auth.getUser()).data.user.id;
     const enCursoDeOtro = async (e, quien) => {

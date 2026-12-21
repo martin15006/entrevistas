@@ -17,7 +17,7 @@
       evento.preventDefault();
       return;
     }
-    // Se bloquea cuando ya opinaron los demás scripts: si uno detuvo el envío (la pregunta de salir sin guardar), no se bloquea.
+    // Se bloquea cuando ya opinaron los demás scripts: si uno detuvo el envío, no se bloquea.
     setTimeout(() => {
       if (!evento.defaultPrevented) bloquear(formulario, true);
     });

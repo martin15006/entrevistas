@@ -1,3 +1,4 @@
+-- 22 · El Excel de un día: hoja_del_dia, y el registro anota las descargas. Va después del 21.
 alter table public.movimientos drop constraint movimientos_accion_check;
 alter table public.movimientos add constraint movimientos_accion_check check (accion
 in ('entrar', 'contrasena_equivocada', 'bloqueo', 'salir', 'sesion_vencida', 'subir_censo', 'guardar_entrevista', 'crear_cuenta', 'editar_cuenta',

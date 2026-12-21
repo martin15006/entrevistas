@@ -1,6 +1,6 @@
 'use strict';
 
-// Enmienda 33 (HU-18.5, CB-32, CB-33): el servidor pide borrar lo de más de 365 días al arrancar y cada 24 horas.
+// El servidor pide borrar lo de más de 365 días al arrancar y cada 24 horas.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
